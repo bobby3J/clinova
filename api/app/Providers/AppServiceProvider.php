@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Domain\AiPractice\Contracts\QuestionGenerator;
 use App\Domain\AiPractice\Generators\GeminiQuestionGenerator;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -39,5 +42,17 @@ class AppServiceProvider extends ServiceProvider
 
             return $base."/password-reset/$token?email={$notifiable->getEmailForPasswordReset()}";
         });
+
+        // Laravel's built-in /up route (bootstrap/app.php's health: '/up')
+        // only confirms the app booted — it never touches the database on
+        // its own. An uncaught exception from a DiagnosingHealth listener
+        // is what turns /up into a real 500 (see
+        // ApplicationBuilder::buildRoutingCallback()), so this one line is
+        // what makes /up double as a genuine DB health check: both for
+        // Render's own healthCheckPath and for an external uptime pinger
+        // hitting /up to keep Supabase's database counted as active
+        // (its pause clock tracks DB requests specifically, not just any
+        // HTTP traffic reaching the app).
+        Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
     }
 }
