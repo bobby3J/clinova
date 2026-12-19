@@ -25,6 +25,11 @@ export default defineConfig({
       // output — no hand-written cache logic to get wrong. injectManifest
       // (writing a custom SW) is the other option, but isn't needed here.
       registerType: "autoUpdate",
+      // main.tsx registers the SW itself (via virtual:pwa-register) so it
+      // can force an update check on visibilitychange — disable the
+      // plugin's own auto-injected registration script to avoid both
+      // registering it.
+      injectRegister: false,
       // The SW is disabled under `npm run dev` by default, which is
       // normal — it doesn't interact well with Vite's HMR. To actually
       // see install/offline behavior, test against a production build:
