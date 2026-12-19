@@ -14,6 +14,7 @@ import {
 } from "../../components/icons";
 import { useAuth } from "../../context/AuthContext";
 import { getSubjects, getTopics, getTopicMaterials } from "../../lib/studyLibrary";
+import type { Track } from "../../types/common";
 import type {
   AcademicYear,
   Semester,
@@ -55,6 +56,15 @@ const YEAR_OPTIONS: { value: AcademicYear; label: string }[] = [
   { value: 3, label: "Third Year" },
   { value: 4, label: "Fourth Year" },
 ];
+
+// Mirrors Track::allowedYears() on the backend (api/app/Domain/Shared/Enums/Track.php)
+// — Emergency Nursing only runs for Year 3/4 students, unlike Nursing/Midwifery
+// which cover all four years.
+const ALLOWED_YEARS: Record<Track, AcademicYear[]> = {
+  nursing: [1, 2, 3, 4],
+  midwifery: [1, 2, 3, 4],
+  emergency_nursing: [3, 4],
+};
 
 const SEMESTER_OPTIONS: { value: Semester; label: string }[] = [
   { value: 1, label: "First Semester" },
@@ -188,6 +198,13 @@ export default function StudyLibrary() {
     yearCounts[subject.year] += 1;
   });
 
+  // A student without a track assigned yet sees every year — once one
+  // is set, years their track doesn't run (e.g. Emergency Nursing has
+  // no Year 1/2) shouldn't appear as a tappable option at all.
+  const visibleYearOptions = user?.track
+    ? YEAR_OPTIONS.filter((opt) => ALLOWED_YEARS[user.track!].includes(opt.value))
+    : YEAR_OPTIONS;
+
   const semesterCounts: Record<Semester, number> = { 1: 0, 2: 0 };
   subjects
     .filter((subject) => subject.year === selectedYear)
@@ -237,7 +254,7 @@ export default function StudyLibrary() {
           <p className="text-sm text-error-600">{error}</p>
         ) : level === "years" ? (
           <div className="grid grid-cols-2 gap-4">
-            {YEAR_OPTIONS.map((opt) => (
+            {visibleYearOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
