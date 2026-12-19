@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
+import type { PageCallback } from "react-pdf/dist/esm/shared/types.js";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { ChevronLeftIcon, ExpandIcon } from "./icons";
@@ -71,6 +72,38 @@ export default function SlideViewer({ fileUrl }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // Fullscreen has real vertical room to work with (unlike the card),
+  // so a landscape deck should be scaled by whichever of its available
+  // width or height lets it fill more of the screen — not always
+  // capped to the screen's width, which is "correct" but looks like the
+  // same short rectangle the card had before. Needs the scrollable
+  // area's actual height and the PDF page's own aspect ratio to work
+  // out which bound is the tighter one.
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const [scrollAreaHeight, setScrollAreaHeight] = useState(0);
+  const [pageAspect, setPageAspect] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const el = scrollAreaRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setScrollAreaHeight(entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isFullscreen]);
+
+  function handlePageLoad(page: PageCallback) {
+    setPageAspect(page.originalWidth / page.originalHeight);
+  }
+
+  const fullscreenWidth =
+    isFullscreen && pageAspect && scrollAreaHeight > 0
+      ? Math.min(pageWidth, scrollAreaHeight * pageAspect)
+      : pageWidth;
 
   // Background content shouldn't scroll behind a fullscreen overlay —
   // restored on close/unmount so leaving fullscreen never leaves the
@@ -148,11 +181,14 @@ export default function SlideViewer({ fileUrl }: Props) {
       )}
 
       <div
+        ref={scrollAreaRef}
         className={
-          isFullscreen ? "min-h-0 flex-1 overflow-y-auto" : undefined
+          isFullscreen
+            ? "flex min-h-0 flex-1 items-center overflow-y-auto"
+            : undefined
         }
       >
-        <div ref={containerRef}>
+        <div ref={containerRef} className={isFullscreen ? "w-full" : undefined}>
           <Document
             file={fileUrl}
             onLoadSuccess={({ numPages }) => setNumPages(numPages)}
@@ -173,7 +209,8 @@ export default function SlideViewer({ fileUrl }: Props) {
             >
               <Page
                 pageNumber={pageNumber}
-                width={pageWidth}
+                width={fullscreenWidth}
+                onLoadSuccess={handlePageLoad}
                 className="overflow-hidden rounded-xl"
               />
               {!isFullscreen && (
