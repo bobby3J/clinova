@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -29,6 +29,26 @@ export default function SlideViewer({ fileUrl }: Props) {
   const [pageNumber, setPageNumber] = useState(1);
   const [loadError, setLoadError] = useState(false);
 
+  // A hardcoded width (340 previously) rendered noticeably smaller than
+  // the actual card on most phones — the slide looked like a short
+  // square instead of filling the space it had. Measuring the real
+  // container width and re-rendering at that size instead makes it fill
+  // whatever room its caller's card actually gives it, same as any other
+  // responsive image.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [pageWidth, setPageWidth] = useState(340);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setPageWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // No outer card chrome (border/shadow/padding) — every caller renders
   // this inside its own already-styled container, matching the sibling
   // branches (body text, url link) this replaces at the same call site.
@@ -51,7 +71,7 @@ export default function SlideViewer({ fileUrl }: Props) {
   }
 
   return (
-    <div>
+    <div ref={containerRef}>
       <Document
         file={fileUrl}
         onLoadSuccess={({ numPages }) => setNumPages(numPages)}
@@ -64,7 +84,7 @@ export default function SlideViewer({ fileUrl }: Props) {
       >
         <Page
           pageNumber={pageNumber}
-          width={340}
+          width={pageWidth}
           className="mx-auto overflow-hidden rounded-xl"
         />
       </Document>
