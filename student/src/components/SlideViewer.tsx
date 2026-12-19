@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
+import type { PageCallback } from "react-pdf/dist/esm/shared/types.js";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { ChevronLeftIcon } from "./icons";
+import { ChevronLeftIcon, ExpandIcon } from "./icons";
 
 // pdf.js does its actual parsing/rendering work off the main thread, in a
 // worker script it loads by URL — this points it at the copy react-pdf's
@@ -18,6 +20,55 @@ type Props = {
   fileUrl: string;
 };
 
+/** Prev / Next + "Page X of Y" — shared between the inline card and the
+ * fullscreen overlay so the two never drift out of sync with each other. */
+function PageControls({
+  pageNumber,
+  numPages,
+  onPrev,
+  onNext,
+  variant = "light",
+  className = "",
+}: {
+  pageNumber: number;
+  numPages: number;
+  onPrev: () => void;
+  onNext: () => void;
+  variant?: "light" | "dark";
+  className?: string;
+}) {
+  const buttonColor =
+    variant === "dark"
+      ? "text-white disabled:text-gray-500"
+      : "text-brand-600 disabled:text-gray-300";
+  const labelColor = variant === "dark" ? "text-gray-300" : "text-gray-400";
+
+  return (
+    <div className={`flex items-center justify-between ${className}`}>
+      <button
+        type="button"
+        onClick={onPrev}
+        disabled={pageNumber <= 1}
+        className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
+      >
+        <ChevronLeftIcon className="h-4 w-4" />
+        Prev
+      </button>
+      <span className={`text-xs ${labelColor}`}>
+        Page {pageNumber} of {numPages}
+      </span>
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={pageNumber >= numPages}
+        className={`rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
+      >
+        Next
+      </button>
+    </div>
+  );
+}
+
 /**
  * One page at a time with Prev/Next, not a continuous scroll — matches
  * this app's single-screen-at-a-time mobile shell (see
@@ -28,6 +79,7 @@ export default function SlideViewer({ fileUrl }: Props) {
   const [numPages, setNumPages] = useState<number | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loadError, setLoadError] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // A hardcoded width (340 previously) rendered noticeably smaller than
   // the actual card on most phones — the slide looked like a short
@@ -48,6 +100,62 @@ export default function SlideViewer({ fileUrl }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // Captured from the page itself (not just the card's width) so the
+  // fullscreen view can work out the largest size that fits the actual
+  // screen without cropping or distorting a landscape slide deck.
+  const [pageAspect, setPageAspect] = useState<number | null>(null);
+  function handlePageLoad(page: PageCallback) {
+    setPageAspect(page.originalWidth / page.originalHeight);
+  }
+
+  // Fullscreen's available area is the viewport itself, minus the back-
+  // button bar and the Prev/Next bar — neither of which has a fixed
+  // height (safe-area insets, text wrapping), so it's measured rather
+  // than guessed.
+  const fullscreenAreaRef = useRef<HTMLDivElement>(null);
+  const [fullscreenArea, setFullscreenArea] = useState({
+    width: 0,
+    height: 0,
+  });
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const el = fullscreenAreaRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        setFullscreenArea({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+        });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isFullscreen]);
+
+  // Background content shouldn't scroll behind a fullscreen overlay —
+  // restored on close/unmount so leaving fullscreen never leaves the
+  // rest of the app stuck unscrollable.
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setIsFullscreen(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen]);
 
   // No outer card chrome (border/shadow/padding) — every caller renders
   // this inside its own already-styled container, matching the sibling
@@ -70,6 +178,23 @@ export default function SlideViewer({ fileUrl }: Props) {
     );
   }
 
+  function goPrev() {
+    setPageNumber((p) => Math.max(1, p - 1));
+  }
+  function goNext() {
+    if (numPages) setPageNumber((p) => Math.min(numPages, p + 1));
+  }
+
+  // Largest width that keeps the whole page on screen in both
+  // directions — i.e. "contain" fit, the same idea as object-fit:
+  // contain, just computed by hand since react-pdf's <Page> only takes
+  // one dimension (width) and derives the other from the PDF's own
+  // aspect ratio.
+  const fullscreenWidth =
+    pageAspect && fullscreenArea.width > 0 && fullscreenArea.height > 0
+      ? Math.min(fullscreenArea.width, fullscreenArea.height * pageAspect)
+      : fullscreenArea.width;
+
   return (
     <div ref={containerRef}>
       <Document
@@ -82,37 +207,73 @@ export default function SlideViewer({ fileUrl }: Props) {
           </p>
         }
       >
-        <Page
-          pageNumber={pageNumber}
-          width={pageWidth}
-          className="mx-auto overflow-hidden rounded-xl"
-        />
+        <button
+          type="button"
+          onClick={() => setIsFullscreen(true)}
+          aria-label="View fullscreen"
+          className="relative mx-auto block"
+        >
+          <Page
+            pageNumber={pageNumber}
+            width={pageWidth}
+            onLoadSuccess={handlePageLoad}
+            className="overflow-hidden rounded-xl"
+          />
+          <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
+            <ExpandIcon className="h-4 w-4" />
+          </span>
+        </button>
       </Document>
 
       {numPages && (
-        <div className="mt-3 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-            disabled={pageNumber <= 1}
-            className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-brand-600 disabled:text-gray-300"
-          >
-            <ChevronLeftIcon className="h-4 w-4" />
-            Prev
-          </button>
-          <span className="text-xs text-gray-400">
-            Page {pageNumber} of {numPages}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}
-            disabled={pageNumber >= numPages}
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-brand-600 disabled:text-gray-300"
-          >
-            Next
-          </button>
-        </div>
+        <PageControls
+          pageNumber={pageNumber}
+          numPages={numPages}
+          onPrev={goPrev}
+          onNext={goNext}
+          className="mt-3"
+        />
       )}
+
+      {isFullscreen &&
+        numPages &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex flex-col bg-black">
+            <div className="flex items-center gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="flex items-center gap-1 text-sm font-medium text-white"
+              >
+                <ChevronLeftIcon className="h-5 w-5" />
+                Back
+              </button>
+            </div>
+
+            <div
+              ref={fullscreenAreaRef}
+              className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+            >
+              <Document file={fileUrl} loading={null}>
+                <Page
+                  pageNumber={pageNumber}
+                  width={fullscreenWidth || undefined}
+                  className="overflow-hidden"
+                />
+              </Document>
+            </div>
+
+            <PageControls
+              pageNumber={pageNumber}
+              numPages={numPages}
+              onPrev={goPrev}
+              onNext={goNext}
+              variant="dark"
+              className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
