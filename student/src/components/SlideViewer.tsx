@@ -105,6 +105,20 @@ export default function SlideViewer({ fileUrl }: Props) {
   const [fullscreenError, setFullscreenError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // This component doesn't get a fresh instance (and fresh state) just
+  // because the student opened a different slide deck — StudyLibrary
+  // re-uses the same element position, so without this a deck with
+  // fewer pages than whatever page the previous one was left on would
+  // try to render a page number past its own last page.
+  useEffect(() => {
+    setNumPages(null);
+    setPdfProxy(null);
+    setPageNumber(1);
+    setLoadError(false);
+    setFullscreenError(false);
+    setIsFullscreen(false);
+  }, [fileUrl]);
+
   // A hardcoded width (340 previously) rendered noticeably smaller than
   // the actual card on most phones — the slide looked like a short
   // square instead of filling the space it had. Measuring the real
@@ -184,8 +198,13 @@ export default function SlideViewer({ fileUrl }: Props) {
       >
         {/* Only one live render of this page at a time — while the
             fullscreen overlay below is open, it (not this one) owns the
-            on-screen render of the same underlying pdf object. */}
-        {!isFullscreen && (
+            on-screen render of the same underlying pdf object. Gated on
+            pdfProxy (not just being a child of <Document>) and passing
+            it explicitly — <Document> can commit its children one
+            render before this component's own onLoadSuccess callback
+            (which sets pdfProxy) actually runs, and <Page> throws if it
+            ever renders with no pdf available yet. */}
+        {!isFullscreen && pdfProxy && (
           <button
             type="button"
             onClick={() => setIsFullscreen(true)}
@@ -193,6 +212,7 @@ export default function SlideViewer({ fileUrl }: Props) {
             className="relative mx-auto block"
           >
             <Page
+              pdf={pdfProxy}
               pageNumber={pageNumber}
               width={pageWidth}
               className="overflow-hidden rounded-xl"
