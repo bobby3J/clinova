@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { PageCallback } from "react-pdf/dist/esm/shared/types.js";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { ChevronLeftIcon, ExpandIcon } from "./icons";
@@ -20,6 +19,28 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 type Props = {
   fileUrl: string;
 };
+
+/** Measures an element's own width via ResizeObserver — same trick for
+ * both the inline card and the fullscreen overlay, just pointed at
+ * whichever container is on screen at the time. */
+function useMeasuredWidth(active: boolean, fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(fallback);
+
+  useEffect(() => {
+    if (!active) return;
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active]);
+
+  return [ref, width] as const;
+}
 
 /** Prev / Next + "Page X of Y" — shared between the inline card and the
  * fullscreen overlay so the two never drift out of sync with each other. */
@@ -81,6 +102,7 @@ export default function SlideViewer({ fileUrl }: Props) {
   const [pdfProxy, setPdfProxy] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loadError, setLoadError] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // A hardcoded width (340 previously) rendered noticeably smaller than
@@ -88,55 +110,13 @@ export default function SlideViewer({ fileUrl }: Props) {
   // square instead of filling the space it had. Measuring the real
   // container width and re-rendering at that size instead makes it fill
   // whatever room its caller's card actually gives it, same as any other
-  // responsive image.
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [pageWidth, setPageWidth] = useState(340);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setPageWidth(entry.contentRect.width);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // Captured from the page itself (not just the card's width) so the
-  // fullscreen view can work out the largest size that fits the actual
-  // screen without cropping or distorting a landscape slide deck.
-  const [pageAspect, setPageAspect] = useState<number | null>(null);
-  function handlePageLoad(page: PageCallback) {
-    setPageAspect(page.originalWidth / page.originalHeight);
-  }
-
-  // Fullscreen's available area is the viewport itself, minus the back-
-  // button bar and the Prev/Next bar — neither of which has a fixed
-  // height (safe-area insets, text wrapping), so it's measured rather
-  // than guessed.
-  const fullscreenAreaRef = useRef<HTMLDivElement>(null);
-  const [fullscreenArea, setFullscreenArea] = useState({
-    width: 0,
-    height: 0,
-  });
-
-  useEffect(() => {
-    if (!isFullscreen) return;
-    const el = fullscreenAreaRef.current;
-    if (!el) return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        setFullscreenArea({
-          width: entry.contentRect.width,
-          height: entry.contentRect.height,
-        });
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isFullscreen]);
+  // responsive image. The fullscreen overlay uses the exact same trick,
+  // just measuring its own (much larger) container instead.
+  const [containerRef, pageWidth] = useMeasuredWidth(!isFullscreen, 340);
+  const [fullscreenRef, fullscreenWidth] = useMeasuredWidth(
+    isFullscreen,
+    340,
+  );
 
   // Background content shouldn't scroll behind a fullscreen overlay —
   // restored on close/unmount so leaving fullscreen never leaves the
@@ -187,16 +167,6 @@ export default function SlideViewer({ fileUrl }: Props) {
     if (numPages) setPageNumber((p) => Math.min(numPages, p + 1));
   }
 
-  // Largest width that keeps the whole page on screen in both
-  // directions — i.e. "contain" fit, the same idea as object-fit:
-  // contain, just computed by hand since react-pdf's <Page> only takes
-  // one dimension (width) and derives the other from the PDF's own
-  // aspect ratio.
-  const fullscreenWidth =
-    pageAspect && fullscreenArea.width > 0 && fullscreenArea.height > 0
-      ? Math.min(fullscreenArea.width, fullscreenArea.height * pageAspect)
-      : fullscreenArea.width;
-
   return (
     <div ref={containerRef}>
       <Document
@@ -212,22 +182,26 @@ export default function SlideViewer({ fileUrl }: Props) {
           </p>
         }
       >
-        <button
-          type="button"
-          onClick={() => setIsFullscreen(true)}
-          aria-label="View fullscreen"
-          className="relative mx-auto block"
-        >
-          <Page
-            pageNumber={pageNumber}
-            width={pageWidth}
-            onLoadSuccess={handlePageLoad}
-            className="overflow-hidden rounded-xl"
-          />
-          <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
-            <ExpandIcon className="h-4 w-4" />
-          </span>
-        </button>
+        {/* Only one live render of this page at a time — while the
+            fullscreen overlay below is open, it (not this one) owns the
+            on-screen render of the same underlying pdf object. */}
+        {!isFullscreen && (
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(true)}
+            aria-label="View fullscreen"
+            className="relative mx-auto block"
+          >
+            <Page
+              pageNumber={pageNumber}
+              width={pageWidth}
+              className="overflow-hidden rounded-xl"
+            />
+            <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
+              <ExpandIcon className="h-4 w-4" />
+            </span>
+          </button>
+        )}
       </Document>
 
       {numPages && (
@@ -257,20 +231,25 @@ export default function SlideViewer({ fileUrl }: Props) {
             </div>
 
             <div
-              ref={fullscreenAreaRef}
-              className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+              ref={fullscreenRef}
+              className="min-h-0 flex-1 overflow-y-auto"
             >
-              {/* Reuses the PDF document already loaded for the inline
-                  card (via the `pdf` prop) instead of a second <Document>
-                  fetching and parsing the same file again — that double
-                  load was the actual cause of this view coming up blank
-                  on real devices, not just wasted bandwidth. */}
-              <Page
-                pdf={pdfProxy}
-                pageNumber={pageNumber}
-                width={fullscreenWidth || undefined}
-                className="overflow-hidden"
-              />
+              {fullscreenError ? (
+                <p className="py-10 text-center text-sm text-gray-400">
+                  Couldn't load this slide deck.
+                </p>
+              ) : (
+                // Reuses the pdf object already loaded for the inline
+                // card (via the `pdf` prop) instead of fetching and
+                // parsing the same file a second time.
+                <Page
+                  pdf={pdfProxy}
+                  pageNumber={pageNumber}
+                  width={fullscreenWidth}
+                  onLoadError={() => setFullscreenError(true)}
+                  className="mx-auto overflow-hidden"
+                />
+              )}
             </div>
 
             <PageControls
