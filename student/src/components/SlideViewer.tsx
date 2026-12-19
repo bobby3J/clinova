@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { PageCallback } from "react-pdf/dist/esm/shared/types.js";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -77,6 +78,7 @@ function PageControls({
  */
 export default function SlideViewer({ fileUrl }: Props) {
   const [numPages, setNumPages] = useState<number | null>(null);
+  const [pdfProxy, setPdfProxy] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loadError, setLoadError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -199,7 +201,10 @@ export default function SlideViewer({ fileUrl }: Props) {
     <div ref={containerRef}>
       <Document
         file={fileUrl}
-        onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+        onLoadSuccess={(pdf) => {
+          setNumPages(pdf.numPages);
+          setPdfProxy(pdf);
+        }}
         onLoadError={() => setLoadError(true)}
         loading={
           <p className="py-10 text-center text-sm text-gray-400">
@@ -237,6 +242,7 @@ export default function SlideViewer({ fileUrl }: Props) {
 
       {isFullscreen &&
         numPages &&
+        pdfProxy &&
         createPortal(
           <div className="fixed inset-0 z-[60] flex flex-col bg-black">
             <div className="flex items-center gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
@@ -254,13 +260,17 @@ export default function SlideViewer({ fileUrl }: Props) {
               ref={fullscreenAreaRef}
               className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
             >
-              <Document file={fileUrl} loading={null}>
-                <Page
-                  pageNumber={pageNumber}
-                  width={fullscreenWidth || undefined}
-                  className="overflow-hidden"
-                />
-              </Document>
+              {/* Reuses the PDF document already loaded for the inline
+                  card (via the `pdf` prop) instead of a second <Document>
+                  fetching and parsing the same file again — that double
+                  load was the actual cause of this view coming up blank
+                  on real devices, not just wasted bandwidth. */}
+              <Page
+                pdf={pdfProxy}
+                pageNumber={pageNumber}
+                width={fullscreenWidth || undefined}
+                className="overflow-hidden"
+              />
             </div>
 
             <PageControls
