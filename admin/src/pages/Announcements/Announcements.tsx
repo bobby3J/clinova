@@ -22,6 +22,7 @@ type SentEntry = {
 const TRACK_LABEL: Record<Track, string> = {
   nursing: "Nursing",
   midwifery: "Midwifery",
+  emergency_nursing: "Emergency Nursing",
 };
 
 function describeTarget(track: TrackChoice, level: string): string {
@@ -183,6 +184,7 @@ export default function Announcements() {
                   <option value="all">All tracks</option>
                   <option value="nursing">Nursing only</option>
                   <option value="midwifery">Midwifery only</option>
+                  <option value="emergency_nursing">Emergency Nursing only</option>
                 </select>
               </div>
               <div>

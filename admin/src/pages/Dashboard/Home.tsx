@@ -183,13 +183,15 @@ export default function Home() {
   const trackCounts = useMemo(() => {
     let nursing = 0;
     let midwifery = 0;
+    let emergencyNursing = 0;
     let unset = 0;
     for (const student of students) {
       if (student.track === "nursing") nursing++;
       else if (student.track === "midwifery") midwifery++;
+      else if (student.track === "emergency_nursing") emergencyNursing++;
       else unset++;
     }
-    return { nursing, midwifery, unset };
+    return { nursing, midwifery, emergencyNursing, unset };
   }, [students]);
 
   const firstName = user?.name?.split(" ")[0];
@@ -308,6 +310,7 @@ export default function Home() {
             <TrackDistributionChart
               nursing={trackCounts.nursing}
               midwifery={trackCounts.midwifery}
+              emergencyNursing={trackCounts.emergencyNursing}
               unset={trackCounts.unset}
             />
             <SignupsTrendChart users={students} />

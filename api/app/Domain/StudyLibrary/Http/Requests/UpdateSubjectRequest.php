@@ -26,8 +26,30 @@ class UpdateSubjectRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'track' => ['sometimes', Rule::enum(Track::class)],
-            'year' => ['sometimes', Rule::enum(AcademicYear::class)],
+            'track' => [
+                'sometimes',
+                Rule::enum(Track::class),
+                function ($attribute, $value, $fail) {
+                    $track = Track::tryFrom((string) $value);
+                    $year = (int) $this->input('year', $this->route('subject')?->year?->value);
+
+                    if ($track && ! in_array($year, $track->allowedYears(), true)) {
+                        $fail("{$track->label()} only supports ".implode('/', $track->allowedYears())." year subjects.");
+                    }
+                },
+            ],
+            'year' => [
+                'sometimes',
+                Rule::enum(AcademicYear::class),
+                function ($attribute, $value, $fail) {
+                    $trackValue = $this->input('track', $this->route('subject')?->track?->value);
+                    $track = Track::tryFrom((string) $trackValue);
+
+                    if ($track && ! in_array((int) $value, $track->allowedYears(), true)) {
+                        $fail("{$track->label()} only supports ".implode('/', $track->allowedYears())." year subjects.");
+                    }
+                },
+            ],
             'semester' => ['sometimes', Rule::enum(Semester::class)],
         ];
     }

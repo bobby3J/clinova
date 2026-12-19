@@ -7,7 +7,7 @@
  * GET /sounds are both unpaginated).
  */
 
-export type Track = "nursing" | "midwifery";
+export type Track = "nursing" | "midwifery" | "emergency_nursing";
 
 export interface ApiResponse<T> {
   data: T;

@@ -4,6 +4,7 @@ import type { ApexOptions } from "apexcharts";
 type Props = {
   nursing: number;
   midwifery: number;
+  emergencyNursing: number;
   unset: number;
 };
 
@@ -15,21 +16,24 @@ type Props = {
 export default function TrackDistributionChart({
   nursing,
   midwifery,
+  emergencyNursing,
   unset,
 }: Props) {
   const hasUnset = unset > 0;
   const labels = hasUnset
-    ? ["Nursing", "Midwifery", "No track set"]
-    : ["Nursing", "Midwifery"];
-  const series = hasUnset ? [nursing, midwifery, unset] : [nursing, midwifery];
+    ? ["Nursing", "Midwifery", "Emergency Nursing", "No track set"]
+    : ["Nursing", "Midwifery", "Emergency Nursing"];
+  const series = hasUnset
+    ? [nursing, midwifery, emergencyNursing, unset]
+    : [nursing, midwifery, emergencyNursing];
   // ApexCharts' `colors` option is plain JS config, not a className — it
   // can't read Tailwind's CSS variables, so these are the same brand
   // tokens' raw hex values, copied from index.css by hand:
-  // brand-500 (#0e7c6b), blue-light-500 (#0ba5ec), gray-300 (#d0d5dd).
-  // If those tokens ever change, update these three lines too.
+  // brand-500 (#0e7c6b), blue-light-500 (#0ba5ec), warning-500 (#f79009),
+  // gray-300 (#d0d5dd). If those tokens ever change, update these lines too.
   const colors = hasUnset
-    ? ["#0e7c6b", "#0ba5ec", "#d0d5dd"]
-    : ["#0e7c6b", "#0ba5ec"];
+    ? ["#0e7c6b", "#0ba5ec", "#f79009", "#d0d5dd"]
+    : ["#0e7c6b", "#0ba5ec", "#f79009"];
 
   const options: ApexOptions = {
     chart: { type: "donut", fontFamily: "Outfit, sans-serif" },
@@ -57,7 +61,7 @@ export default function TrackDistributionChart({
     tooltip: { y: { formatter: (v) => `${v} student${v === 1 ? "" : "s"}` } },
   };
 
-  const total = nursing + midwifery + unset;
+  const total = nursing + midwifery + emergencyNursing + unset;
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">

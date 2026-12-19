@@ -5,7 +5,7 @@
  * stale.
  */
 
-export type Track = "nursing" | "midwifery";
+export type Track = "nursing" | "midwifery" | "emergency_nursing";
 export type ContentStatus = "draft" | "in_review" | "published";
 export type MaterialType = "note" | "video" | "audio" | "tip" | "slides";
 export type ProgressStatus = "new" | "learning" | "mastered";

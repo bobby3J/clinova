@@ -7,9 +7,10 @@ import {
   reactivateUser,
   suspendUser,
 } from "../../lib/users";
-import { GroupIcon } from "../../icons";
+import { GroupIcon, PencilIcon } from "../../icons";
 import { ApiError, type ApiPaginatedResponse, type Track } from "../../types/common";
 import type { AdminUser } from "../../types/users";
+import UserTrackFormModal from "./UserTrackFormModal";
 
 type StatusFilter = "all" | "active" | "suspended";
 type TrackFilter = Track | "all";
@@ -17,6 +18,7 @@ type TrackFilter = Track | "all";
 const TRACK_LABEL: Record<Track, string> = {
   nursing: "Nursing",
   midwifery: "Midwifery",
+  emergency_nursing: "Emergency Nursing",
 };
 
 export default function Users() {
@@ -46,6 +48,7 @@ export default function Users() {
 
   const [actingId, setActingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,6 +155,12 @@ export default function Users() {
     }
   }
 
+  function handleTrackSaved(updated: AdminUser) {
+    setEditingUser(null);
+    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    setAllUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+  }
+
   return (
     <>
       <PageMeta
@@ -200,7 +209,7 @@ export default function Users() {
             active={trackFilter === "all"}
             onClick={() => setTrackFilter("all")}
           />
-          {(["nursing", "midwifery"] as const).map((t) => (
+          {(["nursing", "midwifery", "emergency_nursing"] as const).map((t) => (
             <FilterPill
               key={t}
               label={TRACK_LABEL[t]}
@@ -326,23 +335,34 @@ export default function Users() {
                     <td className="px-4 py-3 text-gray-500 dark:text-gray-400">
                       {new Date(user.created_at).toLocaleDateString()}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        disabled={actingId === user.id}
-                        onClick={() => handleToggleSuspend(user)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                          user.is_suspended
-                            ? "border-brand-200 text-brand-600 hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10"
-                            : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5"
-                        }`}
-                      >
-                        {actingId === user.id
-                          ? "Saving…"
-                          : user.is_suspended
-                            ? "Reactivate"
-                            : "Suspend"}
-                      </button>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          title="Edit track & level"
+                          aria-label="Edit track & level"
+                          onClick={() => setEditingUser(user)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-white/5 dark:hover:text-gray-300"
+                        >
+                          <PencilIcon className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actingId === user.id}
+                          onClick={() => handleToggleSuspend(user)}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                            user.is_suspended
+                              ? "border-brand-200 text-brand-600 hover:bg-brand-50 dark:border-brand-500/30 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                              : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5"
+                          }`}
+                        >
+                          {actingId === user.id
+                            ? "Saving…"
+                            : user.is_suspended
+                              ? "Reactivate"
+                              : "Suspend"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -377,6 +397,14 @@ export default function Users() {
             </div>
           )}
         </>
+      )}
+
+      {editingUser && (
+        <UserTrackFormModal
+          user={editingUser}
+          onClose={() => setEditingUser(null)}
+          onSaved={handleTrackSaved}
+        />
       )}
     </>
   );

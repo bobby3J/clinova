@@ -27,7 +27,17 @@ class StoreSubjectRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'track' => ['required', Rule::enum(Track::class)],
-            'year' => ['required', Rule::enum(AcademicYear::class)],
+            'year' => [
+                'required',
+                Rule::enum(AcademicYear::class),
+                function ($attribute, $value, $fail) {
+                    $track = Track::tryFrom((string) $this->input('track'));
+
+                    if ($track && ! in_array((int) $value, $track->allowedYears(), true)) {
+                        $fail("{$track->label()} only supports ".implode('/', $track->allowedYears())." year subjects.");
+                    }
+                },
+            ],
             'semester' => ['required', Rule::enum(Semester::class)],
         ];
     }

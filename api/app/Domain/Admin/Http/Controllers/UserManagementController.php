@@ -4,6 +4,8 @@ namespace App\Domain\Admin\Http\Controllers;
 
 use App\Domain\Admin\Actions\ReactivateUserAction;
 use App\Domain\Admin\Actions\SuspendUserAction;
+use App\Domain\Admin\Actions\UpdateUserTrackAction;
+use App\Domain\Admin\Http\Requests\UpdateUserTrackRequest;
 use App\Domain\Admin\Http\Resources\AdminUserResource;
 use App\Domain\Users\Models\User;
 use App\Http\Controllers\Controller;
@@ -36,5 +38,17 @@ class UserManagementController extends Controller
     public function reactivate(Request $request, User $user, ReactivateUserAction $action)
     {
         return new AdminUserResource($action->handle($request->user(), $user));
+    }
+
+    public function updateTrack(UpdateUserTrackRequest $request, User $user, UpdateUserTrackAction $action)
+    {
+        $updated = $action->handle(
+            $request->user(),
+            $user,
+            $request->validated('track'),
+            $request->validated('level'),
+        );
+
+        return new AdminUserResource($updated);
     }
 }

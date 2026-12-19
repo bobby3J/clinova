@@ -1,5 +1,5 @@
 import { apiGet, apiPatch } from "./api";
-import type { ApiPaginatedResponse, ApiResponse } from "../types/common";
+import type { ApiPaginatedResponse, ApiResponse, Track } from "../types/common";
 import type { AdminUser } from "../types/users";
 
 /**
@@ -43,4 +43,11 @@ export function suspendUser(id: number) {
 
 export function reactivateUser(id: number) {
   return apiPatch<ApiResponse<AdminUser>>(`/admin/users/${id}/reactivate`);
+}
+
+export function updateUserTrack(
+  id: number,
+  payload: { track: Track | null; level: string | null },
+) {
+  return apiPatch<ApiResponse<AdminUser>>(`/admin/users/${id}/track`, payload);
 }

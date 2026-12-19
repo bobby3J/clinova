@@ -111,4 +111,76 @@ class AdminUserManagementTest extends TestCase
 
         $this->assertNull($student->fresh()->suspended_at);
     }
+
+    public function test_admin_can_assign_a_students_track_and_level(): void
+    {
+        $student = $this->student();
+
+        $this->actingAs($this->admin())
+            ->patchJson("/api/admin/users/{$student->id}/track", [
+                'track' => 'nursing',
+                'level' => '200',
+            ])
+            ->assertJsonPath('data.track', 'nursing')
+            ->assertJsonPath('data.level', '200');
+
+        $this->assertSame('nursing', $student->fresh()->track->value);
+        $this->assertSame('200', $student->fresh()->level);
+    }
+
+    public function test_admin_can_assign_a_student_to_emergency_nursing_level_300_or_400(): void
+    {
+        $student = $this->student();
+
+        $this->actingAs($this->admin())
+            ->patchJson("/api/admin/users/{$student->id}/track", [
+                'track' => 'emergency_nursing',
+                'level' => '400',
+            ])
+            ->assertJsonPath('data.track', 'emergency_nursing')
+            ->assertJsonPath('data.level', '400');
+
+        $this->assertSame('emergency_nursing', $student->fresh()->track->value);
+    }
+
+    public function test_assigning_emergency_nursing_with_level_100_or_200_fails_validation(): void
+    {
+        $student = $this->student();
+
+        $this->actingAs($this->admin())
+            ->patchJson("/api/admin/users/{$student->id}/track", [
+                'track' => 'emergency_nursing',
+                'level' => '100',
+            ])
+            ->assertInvalid(['level']);
+
+        $this->assertNull($student->fresh()->track);
+    }
+
+    public function test_admin_can_clear_a_students_track(): void
+    {
+        $student = $this->student();
+        $student->update(['track' => 'nursing', 'level' => '100']);
+
+        $this->actingAs($this->admin())
+            ->patchJson("/api/admin/users/{$student->id}/track", [
+                'track' => null,
+                'level' => null,
+            ])
+            ->assertJsonPath('data.track', null);
+
+        $this->assertNull($student->fresh()->track);
+    }
+
+    public function test_students_cannot_assign_their_own_track(): void
+    {
+        $student = $this->student();
+
+        $this->actingAs($student)
+            ->patchJson("/api/admin/users/{$student->id}/track", [
+                'track' => 'nursing',
+                'level' => '100',
+            ])
+            ->assertForbidden();
+    }
 }

@@ -32,6 +32,7 @@ const STATUS_BADGE: Record<
 const TRACK_LABEL: Record<Track, string> = {
   nursing: "Nursing",
   midwifery: "Midwifery",
+  emergency_nursing: "Emergency Nursing",
 };
 
 /**
@@ -253,7 +254,7 @@ export default function Flashcards() {
       )}
 
       <div className="mb-6 inline-flex rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-white/[0.03]">
-        {(["all", "nursing", "midwifery"] as const).map((track) => (
+        {(["all", "nursing", "midwifery", "emergency_nursing"] as const).map((track) => (
           <button
             key={track}
             type="button"

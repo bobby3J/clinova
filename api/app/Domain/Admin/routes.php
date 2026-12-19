@@ -18,6 +18,7 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(functi
     Route::get('/users', [UserManagementController::class, 'index']);
     Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);
     Route::patch('/users/{user}/reactivate', [UserManagementController::class, 'reactivate']);
+    Route::patch('/users/{user}/track', [UserManagementController::class, 'updateTrack']);
 
     Route::get('/lecturers', [LecturerManagementController::class, 'index']);
     Route::post('/lecturers', [LecturerManagementController::class, 'store']);

@@ -66,6 +66,7 @@ const STATUS_BADGE: Record<
 const TRACK_LABEL: Record<Track, string> = {
   nursing: "Nursing",
   midwifery: "Midwifery",
+  emergency_nursing: "Emergency Nursing",
 };
 
 // Year/Semester are a fixed 4x2 grid — not admin-creatable, just the two
@@ -165,16 +166,20 @@ export default function StudyLibrary() {
         const subjectsRes = await getSubjects();
         const subjectList = subjectsRes.data;
 
-        const topicEntries = await Promise.all(
+        const topicsEntries = await Promise.all(
           subjectList.map(async (subject: Subject) => {
             const topicsRes = await getTopics(subject.id);
             return [subject.id, topicsRes.data] as const;
           }),
         );
+        const topicsBySubjectId = Object.fromEntries(topicsEntries) as Record<
+          number,
+          Topic[]
+        >;
 
         if (cancelled) return;
         setSubjects(subjectList);
-        setTopicsBySubject(Object.fromEntries(topicEntries));
+        setTopicsBySubject(topicsBySubjectId);
       } catch (err) {
         if (cancelled) return;
         setTreeError(
@@ -522,7 +527,7 @@ export default function StudyLibrary() {
       </div>
 
       <div className="mb-6 inline-flex rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-white/[0.03]">
-        {(["all", "nursing", "midwifery"] as const).map((track) => (
+        {(["all", "nursing", "midwifery", "emergency_nursing"] as const).map((track) => (
           <button
             key={track}
             type="button"

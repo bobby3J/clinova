@@ -16,6 +16,15 @@ const YEAR_OPTIONS: { value: AcademicYear; label: string }[] = [
   { value: 4, label: "Fourth Year" },
 ];
 
+// Mirrors Track::allowedYears() on the backend (api/app/Domain/Shared/Enums/Track.php)
+// — Emergency Nursing only runs for Year 3/4 students, unlike Nursing/Midwifery
+// which cover all four years.
+const ALLOWED_YEARS: Record<Track, AcademicYear[]> = {
+  nursing: [1, 2, 3, 4],
+  midwifery: [1, 2, 3, 4],
+  emergency_nursing: [3, 4],
+};
+
 const SEMESTER_OPTIONS: { value: Semester; label: string }[] = [
   { value: 1, label: "First Semester" },
   { value: 2, label: "Second Semester" },
@@ -53,6 +62,17 @@ export default function SubjectFormModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>(
     {},
   );
+
+  const yearOptions = YEAR_OPTIONS.filter((opt) =>
+    ALLOWED_YEARS[track].includes(opt.value),
+  );
+
+  function handleTrackChange(nextTrack: Track) {
+    setTrack(nextTrack);
+    if (!ALLOWED_YEARS[nextTrack].includes(year)) {
+      setYear(ALLOWED_YEARS[nextTrack][0]);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -111,11 +131,12 @@ export default function SubjectFormModal({
             <select
               id="subject_track"
               value={track}
-              onChange={(e) => setTrack(e.target.value as Track)}
+              onChange={(e) => handleTrackChange(e.target.value as Track)}
               className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:text-white/90"
             >
               <option value="nursing">Nursing</option>
               <option value="midwifery">Midwifery</option>
+              <option value="emergency_nursing">Emergency Nursing</option>
             </select>
           </div>
 
@@ -128,12 +149,17 @@ export default function SubjectFormModal({
                 onChange={(e) => setYear(Number(e.target.value) as AcademicYear)}
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:text-white/90"
               >
-                {YEAR_OPTIONS.map((opt) => (
+                {yearOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
               </select>
+              {track === "emergency_nursing" && (
+                <p className="mt-1 text-xs text-gray-400">
+                  Emergency Nursing only runs for Year 3/4.
+                </p>
+              )}
             </div>
 
             <div>
