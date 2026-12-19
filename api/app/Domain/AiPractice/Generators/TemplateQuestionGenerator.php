@@ -47,7 +47,8 @@ class TemplateQuestionGenerator implements QuestionGenerator
     /** @return Collection<int, array> */
     private function buildQuestionsForMaterial(StudyMaterial $material, int $limit): Collection
     {
-        $text = trim((string) $material->body);
+        $body = trim((string) $material->body);
+        $text = $body !== '' ? $body : trim((string) $material->extracted_text);
 
         if ($text === '') {
             return collect([$this->buildTypeQuestion($material)]);
@@ -107,7 +108,7 @@ class TemplateQuestionGenerator implements QuestionGenerator
         ];
     }
 
-    /** video/audio materials, or a note/tip with no usable body text. */
+    /** video/audio materials, or any note/tip/slides with no usable text. */
     private function buildTypeQuestion(StudyMaterial $material): array
     {
         $typeLabels = ['note' => 'Note', 'video' => 'Video', 'audio' => 'Audio', 'tip' => 'Exam Tip', 'slides' => 'Slide Deck'];

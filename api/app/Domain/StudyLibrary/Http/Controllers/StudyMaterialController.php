@@ -3,6 +3,7 @@
 namespace App\Domain\StudyLibrary\Http\Controllers;
 
 use App\Domain\Shared\Enums\ContentStatus;
+use App\Domain\Shared\Support\PdfTextExtractor;
 use App\Domain\StudyLibrary\Actions\PublishStudyMaterialAction;
 use App\Domain\StudyLibrary\Http\Requests\StoreStudyMaterialRequest;
 use App\Domain\StudyLibrary\Http\Requests\UpdateStudyMaterialRequest;
@@ -55,6 +56,7 @@ class StudyMaterialController extends Controller
 
         if ($request->hasFile('slide_file')) {
             $validated['file_path'] = $this->storeUploadedSlideDeck($request);
+            $validated['extracted_text'] = PdfTextExtractor::extract($request->file('slide_file')->get());
         }
 
         // Same reasoning as FlashcardDeckController::store() — status has a
@@ -76,6 +78,7 @@ class StudyMaterialController extends Controller
 
         if ($request->hasFile('slide_file')) {
             $validated['file_path'] = $this->storeUploadedSlideDeck($request);
+            $validated['extracted_text'] = PdfTextExtractor::extract($request->file('slide_file')->get());
         }
 
         $studyMaterial->update($validated);

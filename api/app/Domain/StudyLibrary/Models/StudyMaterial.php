@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Storage;
 // UpdateStudyMaterialRequest never validate those keys, so raw client input
 // can never reach here regardless of what's mass-assignable.
 
-#[Fillable(['topic_id', 'created_by', 'type', 'title', 'body', 'url', 'file_path', 'duration_minutes', 'status', 'published_at'])]
+#[Fillable(['topic_id', 'created_by', 'type', 'title', 'body', 'url', 'file_path', 'extracted_text', 'duration_minutes', 'status', 'published_at'])]
 #[UseFactory(StudyMaterialFactory::class)]
 
 class StudyMaterial extends Model

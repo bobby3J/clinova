@@ -418,6 +418,11 @@ export default function Flashcards() {
                               {status.label}
                             </Badge>
                           )}
+                          {deck.is_auto_generated && (
+                            <Badge size="sm" color="light">
+                              Auto-generated
+                            </Badge>
+                          )}
                         </div>
                         {deck.description && (
                           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">

@@ -27,6 +27,10 @@ class FlashcardDeckResource extends JsonResource
                 $request->user()?->canManageStudyContent(),
                 fn () => $this->status?->value
             ),
+            'is_auto_generated' => $this->when(
+                $request->user()?->canManageStudyContent(),
+                fn () => $this->is_auto_generated
+            ),
         ];
     }
 }

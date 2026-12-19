@@ -262,6 +262,35 @@ class StudyMaterialTest extends TestCase
         $this->assertNotEmpty(Storage::disk('public')->files('materials'));
     }
 
+    /**
+     * UploadedFile::fake()->create() produces garbage bytes, fine for the
+     * storage-path test above but not parsable as a real PDF — this uses an
+     * actual minimal PDF fixture (tests/Fixtures/minimal-with-text.pdf,
+     * confirmed via PdfTextExtractorTest to really contain "Hello Nursing
+     * World" in its text layer) so extraction has something real to find.
+     */
+    public function test_uploading_a_slide_deck_extracts_its_text(): void
+    {
+        Storage::fake('public');
+        $topic = Topic::factory()->create();
+
+        $response = $this->actingAs($this->admin())
+            ->post('/api/study-library/materials', [
+                'topic_id' => $topic->id,
+                'type' => 'slides',
+                'title' => 'Week 4 — Extraction Check',
+                'slide_file' => UploadedFile::fake()->createWithContent(
+                    'week4.pdf',
+                    file_get_contents(base_path('tests/Fixtures/minimal-with-text.pdf'))
+                ),
+            ]);
+
+        $response->assertCreated();
+
+        $material = StudyMaterial::where('title', 'Week 4 — Extraction Check')->firstOrFail();
+        $this->assertSame('Hello Nursing World', $material->extracted_text);
+    }
+
     public function test_creating_a_slide_deck_without_a_file_fails_validation(): void
     {
         $topic = Topic::factory()->create();

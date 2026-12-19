@@ -2,11 +2,14 @@
 
 namespace App\Domain\StudyLibrary\Actions;
 
+use App\Domain\Flashcards\Actions\GenerateFlashcardsForMaterialAction;
 use App\Domain\Shared\Enums\ContentStatus;
 use App\Domain\Shared\Events\AdminActionPerformed;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Domain\Users\Models\User;
 use App\Support\Actions\Action;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Moves a StudyMaterial from draft/in_review into published, which is what
@@ -21,12 +24,28 @@ use App\Support\Actions\Action;
  */
 class PublishStudyMaterialAction extends Action
 {
+    public function __construct(private GenerateFlashcardsForMaterialAction $generateFlashcards)
+    {
+    }
+
     public function handle(User $admin, StudyMaterial $material): StudyMaterial
     {
         $material->update([
             'status' => ContentStatus::Published,
             'published_at' => now(),
         ]);
+
+        // Best-effort: a Gemini outage or an unexpected generation failure
+        // must never turn "publish this material" into a failed request —
+        // the material is already published above by the time this runs.
+        try {
+            $this->generateFlashcards->handle($material);
+        } catch (Throwable $e) {
+            Log::warning('Flashcard auto-generation failed after publishing a study material.', [
+                'study_material_id' => $material->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         event(new AdminActionPerformed(
             admin: $admin,

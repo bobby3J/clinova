@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 // persists — same reasoning as StudyMaterial: StoreFlashcardDeckRequest
 // never validates 'status', so client input can't reach it regardless.
 
-#[Fillable(['topic_id', 'created_by', 'title', 'description', 'status'])]
+#[Fillable(['topic_id', 'created_by', 'title', 'description', 'status', 'is_auto_generated'])]
 #[UseFactory(FlashcardDeckFactory::class)]
 
 class FlashcardDeck extends Model
@@ -37,6 +37,7 @@ class FlashcardDeck extends Model
     {
         return [
             'status' => ContentStatus::class,
+            'is_auto_generated' => 'boolean',
         ];
     }
 

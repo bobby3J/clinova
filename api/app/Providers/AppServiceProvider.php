@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Domain\AiPractice\Contracts\QuestionGenerator;
 use App\Domain\AiPractice\Generators\GeminiQuestionGenerator;
+use App\Domain\Flashcards\Contracts\FlashcardGenerator;
+use App\Domain\Flashcards\Generators\GeminiFlashcardGenerator;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
         // docblock. GeminiQuestionGenerator falls back to TemplateQuestionGenerator
         // internally on any API failure, so this binding never needs a guard.
         $this->app->bind(QuestionGenerator::class, GeminiQuestionGenerator::class);
+
+        // Same reasoning as QuestionGenerator above — GeminiFlashcardGenerator
+        // falls back to TemplateFlashcardGenerator internally on any failure.
+        $this->app->bind(FlashcardGenerator::class, GeminiFlashcardGenerator::class);
     }
 
     /**
