@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { AuthProvider } from "./context/AuthContext";
 import { StudySessionProvider } from "./context/StudySessionContext";
 import { SidebarProvider } from "./context/SidebarContext";
@@ -24,6 +25,7 @@ import TicketDetail from "./pages/Support/TicketDetail";
 
 export default function App() {
   return (
+    <ErrorBoundary>
     <AuthProvider>
       <StudySessionProvider>
       <SidebarProvider>
@@ -63,5 +65,6 @@ export default function App() {
       </SidebarProvider>
       </StudySessionProvider>
     </AuthProvider>
+    </ErrorBoundary>
   );
 }
