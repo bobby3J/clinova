@@ -368,15 +368,25 @@ export default function StudyLibrary() {
                 </p>
               ) : isFileBased(selectedMaterial.type) ? (
                 selectedMaterial.file_url ? (
-                  <Suspense
-                    fallback={
-                      <p className="py-10 text-center text-sm text-gray-400">
-                        Loading slides…
-                      </p>
-                    }
-                  >
-                    <SlideViewer fileUrl={selectedMaterial.file_url} />
-                  </Suspense>
+                  // Most slide decks are landscape, so at full card width
+                  // the rendered page is inherently shorter than it is
+                  // wide — correct, but on a tall phone screen that left
+                  // the whole card looking like a short square. Giving
+                  // this wrapper real vertical room and centering the
+                  // page in it makes the card itself extend down the
+                  // screen like the other detail views do, instead of
+                  // shrink-wrapping tightly around a small image.
+                  <div className="flex min-h-[65vh] flex-col justify-center lg:min-h-0">
+                    <Suspense
+                      fallback={
+                        <p className="py-10 text-center text-sm text-gray-400">
+                          Loading slides…
+                        </p>
+                      }
+                    >
+                      <SlideViewer fileUrl={selectedMaterial.file_url} />
+                    </Suspense>
+                  </div>
                 ) : (
                   <p className="text-sm text-gray-400">No file set.</p>
                 )
