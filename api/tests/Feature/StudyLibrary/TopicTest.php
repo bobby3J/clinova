@@ -13,6 +13,42 @@ class TopicTest extends TestCase
 {
     use CreatesUsers, RefreshDatabase;
 
+    public function test_listing_topics_filters_to_a_single_subject(): void
+    {
+        $subjectA = Subject::factory()->create();
+        $subjectB = Subject::factory()->create();
+        Topic::factory()->for($subjectA)->create();
+        Topic::factory()->for($subjectB)->create();
+
+        $response = $this->actingAs($this->student())
+            ->getJson("/api/study-library/topics?subject_id={$subjectA->id}");
+
+        $response->assertOk();
+        $this->assertCount(1, $response->json('data'));
+    }
+
+    /**
+     * Admin's Study Library/Flashcards pages load every subject's topics in
+     * one request via ?subject_id[]=1&subject_id[]=2 instead of firing one
+     * request per subject — see TopicController::index()'s docblock for
+     * why that fan-out mattered once real subject counts got large enough.
+     */
+    public function test_listing_topics_filters_to_multiple_subjects(): void
+    {
+        $subjectA = Subject::factory()->create();
+        $subjectB = Subject::factory()->create();
+        $subjectC = Subject::factory()->create();
+        Topic::factory()->for($subjectA)->create();
+        Topic::factory()->for($subjectB)->create();
+        Topic::factory()->for($subjectC)->create();
+
+        $response = $this->actingAs($this->student())
+            ->getJson("/api/study-library/topics?subject_id[]={$subjectA->id}&subject_id[]={$subjectB->id}");
+
+        $response->assertOk();
+        $this->assertCount(2, $response->json('data'));
+    }
+
     public function test_admin_can_create_a_topic(): void
     {
         $subject = Subject::factory()->create();

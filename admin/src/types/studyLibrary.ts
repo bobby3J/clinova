@@ -32,6 +32,7 @@ export type Semester = 1 | 2;
 
 export interface Topic {
   id: number;
+  subject_id: number;
   name: string;
   slug: string;
   order: number;

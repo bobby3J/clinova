@@ -16,11 +16,24 @@ class TopicController extends Controller
      * GET /api/study-library/topics?subject_id=3
      * Drilling into a Subject on the student side (Home → Study Library →
      * a Subject → its Topics, per Flow 3.1's onboarding leading here).
+     *
+     * Also accepts subject_id as an array (?subject_id[]=1&subject_id[]=2),
+     * used by admin's Study Library/Flashcards pages to load every
+     * subject's topics in one request instead of firing one request per
+     * subject — with real production data (91 subjects as of Dec 2026),
+     * that fan-out of parallel requests was exhausting php-fpm's worker
+     * pool and causing a 504 on first page load.
      */
     public function index(Request $request)
     {
+        $subjectId = $request->query('subject_id');
+
         $topics = Topic::query()
-            ->when($request->query('subject_id'), fn ($query, $subjectId) => $query->where('subject_id', $subjectId))
+            ->when($subjectId, function ($query) use ($subjectId) {
+                is_array($subjectId)
+                    ? $query->whereIn('subject_id', $subjectId)
+                    : $query->where('subject_id', $subjectId);
+            })
             ->orderBy('order')
             ->get();
 

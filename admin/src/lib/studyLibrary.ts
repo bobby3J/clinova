@@ -47,6 +47,24 @@ export function getTopics(subjectId: number) {
   );
 }
 
+/**
+ * One request for every subject's topics, not one request per subject —
+ * loading the full Subjects/Topics tree (Study Library, Flashcards) used to
+ * call getTopics() once per subject via Promise.all(), which fanned out
+ * into as many parallel requests as there were subjects. With real
+ * production data (91 subjects as of Dec 2026) that exhausted php-fpm's
+ * worker pool and caused a 504 on first page load. Returns [] immediately
+ * for an empty list — an empty `subject_id[]=` query string would
+ * otherwise ask the backend for *every* topic in the system.
+ */
+export function getTopicsForSubjects(subjectIds: number[]) {
+  if (subjectIds.length === 0) {
+    return Promise.resolve<ApiListResponse<Topic>>({ data: [] });
+  }
+  const query = subjectIds.map((id) => `subject_id[]=${id}`).join("&");
+  return apiGet<ApiListResponse<Topic>>(`/study-library/topics?${query}`);
+}
+
 export function createTopic(payload: CreateTopicPayload) {
   return apiPost<ApiResponse<Topic>>("/study-library/topics", payload);
 }

@@ -4,7 +4,7 @@ import Badge from "../../components/ui/badge/Badge";
 import Button from "../../components/ui/button/Button";
 import DeckFormModal from "./DeckFormModal";
 import DeckCardsModal from "./DeckCardsModal";
-import { getSubjects, getTopics } from "../../lib/studyLibrary";
+import { getSubjects, getTopicsForSubjects } from "../../lib/studyLibrary";
 import { deleteDeck, getDecks, publishDeck } from "../../lib/flashcards";
 import {
   CheckCircleIcon,
@@ -76,15 +76,21 @@ export default function Flashcards() {
       try {
         const subjectsRes = await getSubjects();
         const subjectList = subjectsRes.data;
-        const topicEntries = await Promise.all(
-          subjectList.map(async (subject: Subject) => {
-            const topicsRes = await getTopics(subject.id);
-            return [subject.id, topicsRes.data] as const;
-          }),
+
+        const topicsRes = await getTopicsForSubjects(
+          subjectList.map((s: Subject) => s.id),
         );
+        const topicsBySubjectId: Record<number, Topic[]> = {};
+        for (const subject of subjectList) {
+          topicsBySubjectId[subject.id] = [];
+        }
+        for (const topic of topicsRes.data) {
+          (topicsBySubjectId[topic.subject_id] ??= []).push(topic);
+        }
+
         if (cancelled) return;
         setSubjects(subjectList);
-        setTopicsBySubject(Object.fromEntries(topicEntries));
+        setTopicsBySubject(topicsBySubjectId);
       } catch (err) {
         if (cancelled) return;
         setTreeError(

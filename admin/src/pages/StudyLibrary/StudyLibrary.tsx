@@ -12,7 +12,7 @@ import {
   deleteTopic,
   getSubjects,
   getTopicMaterials,
-  getTopics,
+  getTopicsForSubjects,
   publishMaterial,
 } from "../../lib/studyLibrary";
 import {
@@ -166,16 +166,16 @@ export default function StudyLibrary() {
         const subjectsRes = await getSubjects();
         const subjectList = subjectsRes.data;
 
-        const topicsEntries = await Promise.all(
-          subjectList.map(async (subject: Subject) => {
-            const topicsRes = await getTopics(subject.id);
-            return [subject.id, topicsRes.data] as const;
-          }),
+        const topicsRes = await getTopicsForSubjects(
+          subjectList.map((s: Subject) => s.id),
         );
-        const topicsBySubjectId = Object.fromEntries(topicsEntries) as Record<
-          number,
-          Topic[]
-        >;
+        const topicsBySubjectId: Record<number, Topic[]> = {};
+        for (const subject of subjectList) {
+          topicsBySubjectId[subject.id] = [];
+        }
+        for (const topic of topicsRes.data) {
+          (topicsBySubjectId[topic.subject_id] ??= []).push(topic);
+        }
 
         if (cancelled) return;
         setSubjects(subjectList);
