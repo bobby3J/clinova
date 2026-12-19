@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
-import type { PDFDocumentProxy } from "pdfjs-dist";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { ChevronLeftIcon, ExpandIcon } from "./icons";
@@ -20,89 +18,26 @@ type Props = {
   fileUrl: string;
 };
 
-/** Measures an element's own width via ResizeObserver — same trick for
- * both the inline card and the fullscreen overlay, just pointed at
- * whichever container is on screen at the time. */
-function useMeasuredWidth(active: boolean, fallback: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(fallback);
-
-  useEffect(() => {
-    if (!active) return;
-    const el = ref.current;
-    if (!el) return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [active]);
-
-  return [ref, width] as const;
-}
-
-/** Prev / Next + "Page X of Y" — shared between the inline card and the
- * fullscreen overlay so the two never drift out of sync with each other. */
-function PageControls({
-  pageNumber,
-  numPages,
-  onPrev,
-  onNext,
-  variant = "light",
-  className = "",
-}: {
-  pageNumber: number;
-  numPages: number;
-  onPrev: () => void;
-  onNext: () => void;
-  variant?: "light" | "dark";
-  className?: string;
-}) {
-  const buttonColor =
-    variant === "dark"
-      ? "text-white disabled:text-gray-500"
-      : "text-brand-600 disabled:text-gray-300";
-  const labelColor = variant === "dark" ? "text-gray-300" : "text-gray-400";
-
-  return (
-    <div className={`flex items-center justify-between ${className}`}>
-      <button
-        type="button"
-        onClick={onPrev}
-        disabled={pageNumber <= 1}
-        className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
-      >
-        <ChevronLeftIcon className="h-4 w-4" />
-        Prev
-      </button>
-      <span className={`text-xs ${labelColor}`}>
-        Page {pageNumber} of {numPages}
-      </span>
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={pageNumber >= numPages}
-        className={`rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
-      >
-        Next
-      </button>
-    </div>
-  );
-}
-
 /**
  * One page at a time with Prev/Next, not a continuous scroll — matches
  * this app's single-screen-at-a-time mobile shell (see
  * PROJECT_STARTING_POINT.md) better than a long scrollable document would
  * on a phone-width viewport.
+ *
+ * Fullscreen is a single <Document>/<Page> pair that's always mounted —
+ * tapping the slide just restyles its own wrapper (position: fixed,
+ * covering the viewport) instead of creating a second, separate <Page>
+ * for the fullscreen view. An earlier version did that (one inline, one
+ * in a portal) and it was unreliable: react-pdf's <Page> throws if it
+ * ever renders before its own internal page/context state is ready, and
+ * mounting a second instance just to show the same page a second way
+ * doubled the ways that could go wrong. A single instance that's only
+ * ever restyled can't hit that at all.
  */
 export default function SlideViewer({ fileUrl }: Props) {
   const [numPages, setNumPages] = useState<number | null>(null);
-  const [pdfProxy, setPdfProxy] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loadError, setLoadError] = useState(false);
-  const [fullscreenError, setFullscreenError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // This component doesn't get a fresh instance (and fresh state) just
@@ -112,25 +47,30 @@ export default function SlideViewer({ fileUrl }: Props) {
   // try to render a page number past its own last page.
   useEffect(() => {
     setNumPages(null);
-    setPdfProxy(null);
     setPageNumber(1);
     setLoadError(false);
-    setFullscreenError(false);
     setIsFullscreen(false);
   }, [fileUrl]);
 
   // A hardcoded width (340 previously) rendered noticeably smaller than
   // the actual card on most phones — the slide looked like a short
   // square instead of filling the space it had. Measuring the real
-  // container width and re-rendering at that size instead makes it fill
-  // whatever room its caller's card actually gives it, same as any other
-  // responsive image. The fullscreen overlay uses the exact same trick,
-  // just measuring its own (much larger) container instead.
-  const [containerRef, pageWidth] = useMeasuredWidth(!isFullscreen, 340);
-  const [fullscreenRef, fullscreenWidth] = useMeasuredWidth(
-    isFullscreen,
-    340,
-  );
+  // container's width and re-rendering at that size instead makes it
+  // fill whatever room it actually has — the card normally, or the
+  // whole screen once fullscreen's CSS takes over this same element.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [pageWidth, setPageWidth] = useState(340);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setPageWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Background content shouldn't scroll behind a fullscreen overlay —
   // restored on close/unmount so leaving fullscreen never leaves the
@@ -181,108 +121,101 @@ export default function SlideViewer({ fileUrl }: Props) {
     if (numPages) setPageNumber((p) => Math.min(numPages, p + 1));
   }
 
+  const buttonColor = isFullscreen
+    ? "text-white disabled:text-gray-500"
+    : "text-brand-600 disabled:text-gray-300";
+  const labelColor = isFullscreen ? "text-gray-300" : "text-gray-400";
+
   return (
-    <div ref={containerRef}>
-      <Document
-        file={fileUrl}
-        onLoadSuccess={(pdf) => {
-          setNumPages(pdf.numPages);
-          setPdfProxy(pdf);
-        }}
-        onLoadError={() => setLoadError(true)}
-        loading={
-          <p className="py-10 text-center text-sm text-gray-400">
-            Loading slides…
-          </p>
-        }
-      >
-        {/* Only one live render of this page at a time — while the
-            fullscreen overlay below is open, it (not this one) owns the
-            on-screen render of the same underlying pdf object. Gated on
-            pdfProxy (not just being a child of <Document>) and passing
-            it explicitly — <Document> can commit its children one
-            render before this component's own onLoadSuccess callback
-            (which sets pdfProxy) actually runs, and <Page> throws if it
-            ever renders with no pdf available yet. */}
-        {!isFullscreen && pdfProxy && (
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[60] flex flex-col bg-black"
+          : undefined
+      }
+    >
+      {isFullscreen && (
+        <div className="flex items-center gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
           <button
             type="button"
-            onClick={() => setIsFullscreen(true)}
-            aria-label="View fullscreen"
-            className="relative mx-auto block"
+            onClick={() => setIsFullscreen(false)}
+            className="flex items-center gap-1 text-sm font-medium text-white"
           >
-            <Page
-              pdf={pdfProxy}
-              pageNumber={pageNumber}
-              width={pageWidth}
-              className="overflow-hidden rounded-xl"
-            />
-            <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
-              <ExpandIcon className="h-4 w-4" />
-            </span>
+            <ChevronLeftIcon className="h-5 w-5" />
+            Back
           </button>
-        )}
-      </Document>
-
-      {numPages && (
-        <PageControls
-          pageNumber={pageNumber}
-          numPages={numPages}
-          onPrev={goPrev}
-          onNext={goNext}
-          className="mt-3"
-        />
+        </div>
       )}
 
-      {isFullscreen &&
-        numPages &&
-        pdfProxy &&
-        createPortal(
-          <div className="fixed inset-0 z-[60] flex flex-col bg-black">
-            <div className="flex items-center gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
-              <button
-                type="button"
-                onClick={() => setIsFullscreen(false)}
-                className="flex items-center gap-1 text-sm font-medium text-white"
-              >
-                <ChevronLeftIcon className="h-5 w-5" />
-                Back
-              </button>
-            </div>
-
-            <div
-              ref={fullscreenRef}
-              className="min-h-0 flex-1 overflow-y-auto"
+      <div
+        className={
+          isFullscreen ? "min-h-0 flex-1 overflow-y-auto" : undefined
+        }
+      >
+        <div ref={containerRef}>
+          <Document
+            file={fileUrl}
+            onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+            onLoadError={() => setLoadError(true)}
+            loading={
+              <p className="py-10 text-center text-sm text-gray-400">
+                Loading slides…
+              </p>
+            }
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (!isFullscreen) setIsFullscreen(true);
+              }}
+              aria-label="View fullscreen"
+              className="relative mx-auto block"
             >
-              {fullscreenError ? (
-                <p className="py-10 text-center text-sm text-gray-400">
-                  Couldn't load this slide deck.
-                </p>
-              ) : (
-                // Reuses the pdf object already loaded for the inline
-                // card (via the `pdf` prop) instead of fetching and
-                // parsing the same file a second time.
-                <Page
-                  pdf={pdfProxy}
-                  pageNumber={pageNumber}
-                  width={fullscreenWidth}
-                  onLoadError={() => setFullscreenError(true)}
-                  className="mx-auto overflow-hidden"
-                />
+              <Page
+                pageNumber={pageNumber}
+                width={pageWidth}
+                className="overflow-hidden rounded-xl"
+              />
+              {!isFullscreen && (
+                <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
+                  <ExpandIcon className="h-4 w-4" />
+                </span>
               )}
-            </div>
+            </button>
+          </Document>
+        </div>
+      </div>
 
-            <PageControls
-              pageNumber={pageNumber}
-              numPages={numPages}
-              onPrev={goPrev}
-              onNext={goNext}
-              variant="dark"
-              className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
-            />
-          </div>,
-          document.body,
-        )}
+      {numPages && (
+        <div
+          className={`flex items-center justify-between ${
+            isFullscreen
+              ? "px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+              : "mt-3"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={goPrev}
+            disabled={pageNumber <= 1}
+            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
+          >
+            <ChevronLeftIcon className="h-4 w-4" />
+            Prev
+          </button>
+          <span className={`text-xs ${labelColor}`}>
+            Page {pageNumber} of {numPages}
+          </span>
+          <button
+            type="button"
+            onClick={goNext}
+            disabled={pageNumber >= numPages}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${buttonColor}`}
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }
