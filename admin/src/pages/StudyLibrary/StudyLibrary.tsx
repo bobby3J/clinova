@@ -63,6 +63,20 @@ const STATUS_BADGE: Record<
   published: { label: "Published", color: "success" },
 };
 
+// Only ever set on a Slides material uploaded as pptx/docx/etc. — see
+// api/app/Domain/StudyLibrary/Enums/ProcessingStatus.php. "pending" and
+// "converting" look the same here; the backend doesn't update the row
+// again between those two, so there's nothing for the admin console to
+// distinguish moment-to-moment anyway.
+const PROCESSING_BADGE: Record<
+  "pending" | "converting" | "failed",
+  { label: string; color: "light" | "warning" | "error" }
+> = {
+  pending: { label: "Converting…", color: "warning" },
+  converting: { label: "Converting…", color: "warning" },
+  failed: { label: "Conversion failed", color: "error" },
+};
+
 const TRACK_LABEL: Record<Track, string> = {
   nursing: "Nursing",
   midwifery: "Midwifery",
@@ -810,6 +824,9 @@ export default function StudyLibrary() {
                 const status = material.status
                   ? STATUS_BADGE[material.status]
                   : null;
+                const processing = material.processing_status
+                  ? PROCESSING_BADGE[material.processing_status]
+                  : null;
                 return (
                   <li
                     key={material.id}
@@ -828,6 +845,11 @@ export default function StudyLibrary() {
                         {status && (
                           <Badge size="sm" color={status.color}>
                             {status.label}
+                          </Badge>
+                        )}
+                        {processing && (
+                          <Badge size="sm" color={processing.color}>
+                            {processing.label}
                           </Badge>
                         )}
                       </div>
@@ -855,14 +877,16 @@ export default function StudyLibrary() {
                           setFormMode({ mode: "edit", material })
                         }
                       />
-                      {material.status !== "published" && (
-                        <IconButton
-                          label="Publish"
-                          icon={<CheckCircleIcon className="h-4 w-4" />}
-                          onClick={() => handlePublish(material)}
-                          loading={publishingId === material.id}
-                        />
-                      )}
+                      {material.status !== "published" &&
+                        material.processing_status !== "pending" &&
+                        material.processing_status !== "converting" && (
+                          <IconButton
+                            label="Publish"
+                            icon={<CheckCircleIcon className="h-4 w-4" />}
+                            onClick={() => handlePublish(material)}
+                            loading={publishingId === material.id}
+                          />
+                        )}
                       <IconButton
                         label="Delete"
                         icon={<TrashBinIcon className="h-4 w-4" />}

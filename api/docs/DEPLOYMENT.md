@@ -1,4 +1,4 @@
-# Deployment — free, no card, four services
+# Deployment — free, no card, five services
 
 Chosen after Wasmer's WASI runtime turned out to crash on Windows before it could even be
 verified locally (unimplemented syscall panic in `php/php -- -m`) — Render's Docker-based free
@@ -11,6 +11,7 @@ its platform support.
 | Postgres database | [Supabase](https://supabase.com) — free Postgres, same project as Storage below | Originally Aiven MySQL (its "free-forever" tier was retired Nov 2026 — new free MySQL services stopped Nov 6, existing ones powered off + deleted Dec 21); moved to Supabase's free Postgres instead of paying, one less free-tier service with its own lifecycle to track |
 | Sound + Slides file storage | [Supabase Storage](https://supabase.com) — 1GB free | No card; S3-compatible, so `config/filesystems.php`'s existing `s3` disk works against it unchanged. Backblaze B2 was tried first — see §2's note on why it was dropped |
 | Admin + Student frontends | [Netlify](https://netlify.com) — 2 separate sites | No card; `netlify.toml` already in both `admin/` and `student/` |
+| Slide deck (pptx/docx) → PDF conversion | [GitHub Actions](https://github.com/features/actions) on this repo | No card — public-repo Actions minutes are free and unlimited; runs LibreOffice on GitHub's own runner, fully isolated from Render's container |
 
 I can't create any of these accounts myself — that part's on you. Once each exists, hand me the
 credentials (paste into `.env`/Render's dashboard directly where possible, same practice as the
@@ -170,6 +171,32 @@ left as `none`/`Secure` rather than tightened to `lax` now that the proxy makes 
 same-origin to the browser — `None` is simply the more permissive setting (it still allows a
 same-origin request to set/send the cookie fine), so there's no correctness reason to narrow it,
 and leaving it means the API still works if anything ever calls it directly, unproxied.
+
+## 6. GitHub Actions — slide deck conversion (pptx/docx → PDF)
+
+Office-format Slides uploads are converted to PDF by `.github/workflows/convert-slide.yml`, running
+on GitHub's own runner — chosen specifically so LibreOffice's memory footprint never touches
+Render's free container. See `config/services.php`'s `github_actions` block and
+`ConvertSlideToPdfJob`/`SlideConversionCallbackController` for the code side. Two things to set up,
+both one-time:
+
+1. **A GitHub personal access token**, scoped to just this repo — Settings → Developer settings →
+   Personal access tokens → Fine-grained tokens → scope to `bobby3J/clinova` only, permission
+   "Actions: Read and write". Goes into Render as `GITHUB_ACTIONS_TOKEN` (`sync: false` in
+   `render.yaml`).
+2. **Two repo secrets** on `bobby3J/clinova` itself — Settings → Secrets and variables → Actions →
+   New repository secret:
+   - `CONVERSION_CALLBACK_URL` = `https://<your-render-service>.onrender.com/api/study-library/internal/slide-conversion-callback`
+   - `CONVERSION_CALLBACK_SECRET` = any long random string you generate (e.g. `openssl rand -hex 32`)
+
+   That same `CONVERSION_CALLBACK_SECRET` value also goes into Render as its own env var of the
+   same name — it has to match on both sides exactly, since it's how the callback route tells a
+   real workflow run apart from anyone else on the internet (this repo, and therefore its Action
+   run logs, are public).
+
+Nothing else to configure — `GITHUB_ACTIONS_REPO`/`GITHUB_ACTIONS_WORKFLOW`/`GITHUB_ACTIONS_REF`
+all default correctly for this repo (see `.env.example`), and the workflow installs LibreOffice
+fresh on every run, so there's no image/container to maintain on the GitHub side.
 
 ## Not yet verified
 

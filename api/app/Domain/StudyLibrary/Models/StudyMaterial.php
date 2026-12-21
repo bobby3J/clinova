@@ -4,6 +4,7 @@ namespace App\Domain\StudyLibrary\Models;
 
 use App\Domain\Shared\Enums\ContentStatus;
 use App\Domain\StudyLibrary\Enums\MaterialType;
+use App\Domain\StudyLibrary\Enums\ProcessingStatus;
 use App\Domain\Users\Models\User;
 use Database\Factories\StudyMaterialFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Storage;
 // UpdateStudyMaterialRequest never validate those keys, so raw client input
 // can never reach here regardless of what's mass-assignable.
 
-#[Fillable(['topic_id', 'created_by', 'type', 'title', 'body', 'url', 'file_path', 'extracted_text', 'duration_minutes', 'status', 'published_at'])]
+#[Fillable(['topic_id', 'created_by', 'type', 'title', 'body', 'url', 'file_path', 'extracted_text', 'duration_minutes', 'status', 'published_at', 'processing_status', 'processing_error'])]
 #[UseFactory(StudyMaterialFactory::class)]
 
 class StudyMaterial extends Model
@@ -41,6 +42,7 @@ class StudyMaterial extends Model
             'type' => MaterialType::class,
             'status' => ContentStatus::class,
             'published_at' => 'datetime',
+            'processing_status' => ProcessingStatus::class,
         ];
     }
 
@@ -88,5 +90,15 @@ class StudyMaterial extends Model
         }
 
         return Storage::disk(config('filesystems.materials_disk'))->url($this->file_path);
+    }
+
+    /**
+     * True while an uploaded office-format file is still being converted to
+     * PDF (or failed to convert) — see ProcessingStatus's docblock.
+     * PublishStudyMaterialAction checks this before publishing.
+     */
+    public function isProcessing(): bool
+    {
+        return $this->processing_status !== null;
     }
 }

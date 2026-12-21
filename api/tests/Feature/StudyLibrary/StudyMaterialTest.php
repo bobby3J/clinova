@@ -4,11 +4,14 @@ namespace Tests\Feature\StudyLibrary;
 
 use App\Domain\Shared\Enums\ContentStatus;
 use App\Domain\Shared\Events\AdminActionPerformed;
+use App\Domain\StudyLibrary\Enums\ProcessingStatus;
+use App\Domain\StudyLibrary\Jobs\ConvertSlideToPdfJob;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Domain\StudyLibrary\Models\Topic;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
@@ -333,5 +336,110 @@ class StudyMaterialTest extends TestCase
             ->getJson("/api/study-library/materials/{$material->id}");
 
         $response->assertOk()->assertJsonPath('data.file_url', null);
+    }
+
+    /**
+     * A non-PDF upload (pptx/docx/...) can't have its text extracted
+     * locally — it goes through ConvertSlideToPdfJob instead. This is the
+     * regression test for that branch in
+     * StudyMaterialController::resolveSlideFileFields(): it must mark the
+     * material as processing rather than silently treating it like a PDF.
+     */
+    public function test_uploading_a_pptx_slide_deck_queues_conversion(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $topic = Topic::factory()->create();
+
+        $response = $this->actingAs($this->admin())
+            ->post('/api/study-library/materials', [
+                'topic_id' => $topic->id,
+                'type' => 'slides',
+                'title' => 'Week 5 — Needs Conversion',
+                'slide_file' => UploadedFile::fake()->create('week5.pptx', 500),
+            ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.processing_status', 'pending');
+
+        $material = StudyMaterial::where('title', 'Week 5 — Needs Conversion')->firstOrFail();
+        $this->assertSame(ProcessingStatus::Pending, $material->processing_status);
+        $this->assertNull($material->extracted_text);
+
+        Queue::assertPushed(ConvertSlideToPdfJob::class, 1);
+    }
+
+    public function test_cannot_publish_a_slide_deck_while_still_converting(): void
+    {
+        $material = StudyMaterial::factory()->slides()->processing()->create();
+
+        $this->actingAs($this->admin())
+            ->postJson("/api/study-library/materials/{$material->id}/publish")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('slide_file');
+
+        $this->assertSame(ContentStatus::Draft, $material->fresh()->status);
+    }
+
+    public function test_conversion_callback_requires_the_correct_shared_secret(): void
+    {
+        config(['services.github_actions.callback_secret' => 'expected-secret']);
+        $material = StudyMaterial::factory()->slides()->processing()->create();
+
+        $this->postJson('/api/study-library/internal/slide-conversion-callback', [
+            'material_id' => $material->id,
+            'status' => 'failed',
+            'error' => 'should not apply',
+        ], ['X-Callback-Secret' => 'wrong-secret'])->assertForbidden();
+
+        $this->assertSame(ProcessingStatus::Pending, $material->fresh()->processing_status);
+    }
+
+    public function test_conversion_callback_marks_the_material_failed(): void
+    {
+        config(['services.github_actions.callback_secret' => 'expected-secret']);
+        $material = StudyMaterial::factory()->slides()->processing()->create();
+
+        $this->postJson('/api/study-library/internal/slide-conversion-callback', [
+            'material_id' => $material->id,
+            'status' => 'failed',
+            'error' => 'LibreOffice exited non-zero.',
+        ], ['X-Callback-Secret' => 'expected-secret'])->assertNoContent();
+
+        $material->refresh();
+        $this->assertSame(ProcessingStatus::Failed, $material->processing_status);
+        $this->assertSame('LibreOffice exited non-zero.', $material->processing_error);
+    }
+
+    /**
+     * Same minimal-with-text.pdf fixture as
+     * test_uploading_a_slide_deck_extracts_its_text() — stands in for
+     * whatever PDF the GitHub Actions workflow would have actually
+     * produced, so this only tests the callback's own handling, not
+     * LibreOffice itself.
+     */
+    public function test_conversion_callback_updates_the_material_on_success(): void
+    {
+        Storage::fake(config('filesystems.materials_disk'));
+        config(['services.github_actions.callback_secret' => 'expected-secret']);
+        $material = StudyMaterial::factory()->slides()->processing()->create([
+            'file_path' => 'materials/original.pptx',
+        ]);
+
+        $this->post('/api/study-library/internal/slide-conversion-callback', [
+            'material_id' => $material->id,
+            'status' => 'success',
+            'file' => UploadedFile::fake()->createWithContent(
+                'converted.pdf',
+                file_get_contents(base_path('tests/Fixtures/minimal-with-text.pdf'))
+            ),
+        ], ['X-Callback-Secret' => 'expected-secret'])->assertNoContent();
+
+        $material->refresh();
+        $this->assertNull($material->processing_status);
+        $this->assertNull($material->processing_error);
+        $this->assertSame('materials/original.pdf', $material->file_path);
+        $this->assertSame('Hello Nursing World', $material->extracted_text);
+        Storage::disk(config('filesystems.materials_disk'))->assertExists('materials/original.pdf');
     }
 }

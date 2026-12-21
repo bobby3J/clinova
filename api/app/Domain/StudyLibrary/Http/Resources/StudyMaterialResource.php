@@ -44,6 +44,18 @@ class StudyMaterialResource extends JsonResource
                 $request->user()?->canManageStudyContent(),
                 fn () => $this->published_at
             ),
+            // Same admin/lecturer-only reasoning as status/published_at —
+            // a student never needs to know a non-PDF upload is mid-
+            // conversion, since visibleToStudents() already keeps anything
+            // unpublished off their screen entirely.
+            'processing_status' => $this->when(
+                $request->user()?->canManageStudyContent(),
+                fn () => $this->processing_status?->value
+            ),
+            'processing_error' => $this->when(
+                $request->user()?->canManageStudyContent(),
+                fn () => $this->processing_error
+            ),
         ];
     }
 }

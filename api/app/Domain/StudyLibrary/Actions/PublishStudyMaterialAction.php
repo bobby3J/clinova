@@ -9,6 +9,7 @@ use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Domain\Users\Models\User;
 use App\Support\Actions\Action;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -30,6 +31,17 @@ class PublishStudyMaterialAction extends Action
 
     public function handle(User $admin, StudyMaterial $material): StudyMaterial
     {
+        // A Slides material whose uploaded file wasn't already a PDF is
+        // still being converted (or failed to convert) in the background —
+        // see ProcessingStatus's docblock. Publishing it now would put a
+        // broken (or just-overwritten-mid-request) file_path in front of
+        // students.
+        if ($material->isProcessing()) {
+            throw ValidationException::withMessages([
+                'slide_file' => 'This slide deck is still being converted to PDF — try publishing again once that finishes.',
+            ]);
+        }
+
         $material->update([
             'status' => ContentStatus::Published,
             'published_at' => now(),

@@ -5,9 +5,11 @@ namespace App\Domain\StudyLibrary\Http\Controllers;
 use App\Domain\Shared\Enums\ContentStatus;
 use App\Domain\Shared\Support\PdfTextExtractor;
 use App\Domain\StudyLibrary\Actions\PublishStudyMaterialAction;
+use App\Domain\StudyLibrary\Enums\ProcessingStatus;
 use App\Domain\StudyLibrary\Http\Requests\StoreStudyMaterialRequest;
 use App\Domain\StudyLibrary\Http\Requests\UpdateStudyMaterialRequest;
 use App\Domain\StudyLibrary\Http\Resources\StudyMaterialResource;
+use App\Domain\StudyLibrary\Jobs\ConvertSlideToPdfJob;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -55,8 +57,7 @@ class StudyMaterialController extends Controller
         unset($validated['slide_file']);
 
         if ($request->hasFile('slide_file')) {
-            $validated['file_path'] = $this->storeUploadedSlideDeck($request);
-            $validated['extracted_text'] = PdfTextExtractor::extract($request->file('slide_file')->get());
+            $validated = [...$validated, ...$this->resolveSlideFileFields($request)];
         }
 
         // Same reasoning as FlashcardDeckController::store() — status has a
@@ -68,6 +69,10 @@ class StudyMaterialController extends Controller
             'status' => ContentStatus::Draft,
         ]);
 
+        if ($material->isProcessing()) {
+            ConvertSlideToPdfJob::dispatch($material->id);
+        }
+
         return new StudyMaterialResource($material);
     }
 
@@ -77,11 +82,14 @@ class StudyMaterialController extends Controller
         unset($validated['slide_file']);
 
         if ($request->hasFile('slide_file')) {
-            $validated['file_path'] = $this->storeUploadedSlideDeck($request);
-            $validated['extracted_text'] = PdfTextExtractor::extract($request->file('slide_file')->get());
+            $validated = [...$validated, ...$this->resolveSlideFileFields($request)];
         }
 
         $studyMaterial->update($validated);
+
+        if ($studyMaterial->isProcessing()) {
+            ConvertSlideToPdfJob::dispatch($studyMaterial->id);
+        }
 
         return new StudyMaterialResource($studyMaterial);
     }
@@ -91,12 +99,39 @@ class StudyMaterialController extends Controller
      * raw path, not a resolved URL (StudyMaterial::resolvedFileUrl() builds
      * that per-request), on an env-driven disk so local dev and production
      * can point at different storage without a code change.
+     *
+     * A plain PDF upload still gets its text extracted locally and
+     * immediately, exactly as before — only a non-PDF office file (pptx,
+     * docx, ...) is routed through the background conversion, via
+     * processing_status, which ConvertSlideToPdfJob/
+     * SlideConversionCallbackController clear once the real PDF (and its
+     * extracted text) is in place. Explicitly nulls both processing_* keys
+     * for a fresh PDF upload too, so re-uploading a working PDF over a
+     * previously failed/pending conversion doesn't leave stale state behind.
+     *
+     * @return array<string, mixed>
      */
-    private function storeUploadedSlideDeck(Request $request): string
+    private function resolveSlideFileFields(Request $request): array
     {
+        $file = $request->file('slide_file');
         $disk = config('filesystems.materials_disk');
+        $filePath = $file->store('materials', $disk);
 
-        return $request->file('slide_file')->store('materials', $disk);
+        if (strtolower($file->getClientOriginalExtension()) === 'pdf') {
+            return [
+                'file_path' => $filePath,
+                'extracted_text' => PdfTextExtractor::extract($file->get()),
+                'processing_status' => null,
+                'processing_error' => null,
+            ];
+        }
+
+        return [
+            'file_path' => $filePath,
+            'extracted_text' => null,
+            'processing_status' => ProcessingStatus::Pending,
+            'processing_error' => null,
+        ];
     }
 
     /**

@@ -98,3 +98,18 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.8-flash
+
+      # Office-format (pptx/docx/...) Slides uploads are converted to PDF
+      # by a GitHub Actions workflow on this repo, not here — see
+      # config/services.php's github_actions block and
+      # .github/workflows/convert-slide.yml. GITHUB_ACTIONS_TOKEN is a
+      # personal access token scoped to just this repo (classic PAT: "repo"
+      # scope; fine-grained: "Actions: write"). CONVERSION_CALLBACK_SECRET
+      # must match the repo secret of the same name under this repo's
+      # Settings -> Secrets and variables -> Actions — it's how the
+      # callback route (reachable without login) tells a real workflow run
+      # apart from anyone else on the internet, since this repo is public.
+      - key: GITHUB_ACTIONS_TOKEN
+        sync: false
+      - key: CONVERSION_CALLBACK_SECRET
+        sync: false

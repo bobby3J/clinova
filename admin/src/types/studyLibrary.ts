@@ -54,6 +54,11 @@ export interface StudyMaterial {
   // admin-only, so in practice they're always present here.
   status?: ContentStatus;
   published_at?: string | null;
+  // Only ever set for a Slides material whose uploaded file wasn't already
+  // a PDF — see api/app/Domain/StudyLibrary/Enums/ProcessingStatus.php.
+  // null means "nothing to convert, or conversion already finished."
+  processing_status?: "pending" | "converting" | "failed" | null;
+  processing_error?: string | null;
 }
 
 /**

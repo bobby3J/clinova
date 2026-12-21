@@ -1,0 +1,76 @@
+name: Convert slide deck to PDF
+
+# Triggered by ConvertSlideToPdfJob (api/app/Domain/StudyLibrary/Jobs) when
+# an admin uploads a Slides material that isn't already a PDF — LibreOffice's
+# memory footprint is too heavy for Render's free container, so the actual
+# conversion happens here instead, on GitHub's own runner, and the result
+# is POSTed back to SlideConversionCallbackController. See ProcessingStatus's
+# docblock (api/app/Domain/StudyLibrary/Enums) for the full story.
+#
+# This repo is public, so workflow_dispatch inputs — and this run's own
+# logs — are visible to anyone. material_id and file_url are fine to expose
+# that way (the file's already on a publicly-readable storage bucket, same
+# as every other Slides deck), but the callback secret never travels as an
+# input. It only ever exists as the CONVERSION_CALLBACK_SECRET repo secret
+# below, which GitHub automatically redacts from logs.
+on:
+  workflow_dispatch:
+    inputs:
+      material_id:
+        description: "StudyMaterial id to update once conversion finishes"
+        required: true
+      file_url:
+        description: "Public URL of the uploaded office-format file"
+        required: true
+      extension:
+        description: "Original file extension (pptx, docx, ppt, doc)"
+        required: true
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install LibreOffice
+        run: sudo apt-get update -y -qq && sudo apt-get install -y -qq --no-install-recommends libreoffice-impress libreoffice-writer libreoffice-core
+
+      - name: Convert and report result
+        env:
+          MATERIAL_ID: ${{ inputs.material_id }}
+          FILE_URL: ${{ inputs.file_url }}
+          EXTENSION: ${{ inputs.extension }}
+          CALLBACK_URL: ${{ secrets.CONVERSION_CALLBACK_URL }}
+          CALLBACK_SECRET: ${{ secrets.CONVERSION_CALLBACK_SECRET }}
+        run: |
+          set +e
+
+          input="/tmp/input.$EXTENSION"
+          curl -sSL -o "$input" "$FILE_URL"
+          if [ ! -s "$input" ]; then
+            curl -s -X POST "$CALLBACK_URL" \
+              -H "X-Callback-Secret: $CALLBACK_SECRET" \
+              -F "material_id=$MATERIAL_ID" \
+              -F "status=failed" \
+              -F "error=Could not download the uploaded file from storage."
+            exit 1
+          fi
+
+          mkdir -p /tmp/out
+          timeout 120 soffice --headless --norestore --convert-to pdf --outdir /tmp/out "$input" > /tmp/soffice.log 2>&1
+          soffice_exit=$?
+
+          output="/tmp/out/input.pdf"
+          if [ "$soffice_exit" -ne 0 ] || [ ! -s "$output" ]; then
+            error=$(tail -c 400 /tmp/soffice.log | tr '\n' ' ')
+            curl -s -X POST "$CALLBACK_URL" \
+              -H "X-Callback-Secret: $CALLBACK_SECRET" \
+              -F "material_id=$MATERIAL_ID" \
+              -F "status=failed" \
+              -F "error=LibreOffice conversion failed: ${error:-unknown error}"
+            exit 1
+          fi
+
+          curl -s -X POST "$CALLBACK_URL" \
+            -H "X-Callback-Secret: $CALLBACK_SECRET" \
+            -F "material_id=$MATERIAL_ID" \
+            -F "status=success" \
+            -F "file=@${output};type=application/pdf"

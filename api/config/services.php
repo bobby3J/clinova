@@ -40,4 +40,27 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
     ],
 
+    /*
+    | Office-format (pptx/docx/etc.) Slides uploads are converted to PDF by
+    | a GitHub Actions workflow on this repo, not on the API's own server —
+    | LibreOffice's memory footprint would be too heavy for Render's free
+    | container. See ConvertSlideToPdfJob (triggers the workflow) and
+    | SlideConversionCallbackController (receives its result).
+    |
+    | github_token needs the "repo" scope (classic PAT) or
+    | "Actions: write" (fine-grained PAT) on this one repository — nothing
+    | broader. callback_secret must match the CONVERSION_CALLBACK_SECRET
+    | repo secret configured in GitHub Actions settings; it's how the
+    | callback route tells a real workflow run apart from anyone else on
+    | the internet, since this repo (and therefore its Action run logs)
+    | is public.
+    */
+    'github_actions' => [
+        'token' => env('GITHUB_ACTIONS_TOKEN'),
+        'repo' => env('GITHUB_ACTIONS_REPO', 'bobby3J/clinova'),
+        'workflow' => env('GITHUB_ACTIONS_WORKFLOW', 'convert-slide.yml'),
+        'ref' => env('GITHUB_ACTIONS_REF', 'main'),
+        'callback_secret' => env('CONVERSION_CALLBACK_SECRET'),
+    ],
+
 ];

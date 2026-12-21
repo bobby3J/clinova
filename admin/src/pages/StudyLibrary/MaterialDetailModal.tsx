@@ -36,6 +36,17 @@ const STATUS_BADGE: Record<
   published: { label: "Published", color: "success" },
 };
 
+// Same map as StudyLibrary.tsx's — see that file's comment on
+// ProcessingStatus for why pending/converting share a label.
+const PROCESSING_BADGE: Record<
+  "pending" | "converting" | "failed",
+  { label: string; color: "light" | "warning" | "error" }
+> = {
+  pending: { label: "Converting…", color: "warning" },
+  converting: { label: "Converting…", color: "warning" },
+  failed: { label: "Conversion failed", color: "error" },
+};
+
 type Props = {
   material: StudyMaterial;
   onClose: () => void;
@@ -55,6 +66,9 @@ export default function MaterialDetailModal({
 }: Props) {
   const TypeIcon = TYPE_ICON[material.type];
   const status = material.status ? STATUS_BADGE[material.status] : null;
+  const processing = material.processing_status
+    ? PROCESSING_BADGE[material.processing_status]
+    : null;
 
   return (
     <Modal isOpen onClose={onClose} className="max-w-lg">
@@ -71,6 +85,11 @@ export default function MaterialDetailModal({
               {status && (
                 <Badge size="sm" color={status.color}>
                   {status.label}
+                </Badge>
+              )}
+              {processing && (
+                <Badge size="sm" color={processing.color}>
+                  {processing.label}
                 </Badge>
               )}
               {material.duration_minutes && (
@@ -101,7 +120,10 @@ export default function MaterialDetailModal({
                 rel="noopener noreferrer"
                 className="block truncate rounded-lg border border-gray-100 bg-gray-50 p-3 text-sm text-brand-600 hover:underline dark:border-gray-800 dark:bg-white/[0.03] dark:text-brand-400"
               >
-                View PDF
+                {/* Still the original pptx/docx while processing is set —
+                    file_path only becomes the converted PDF once
+                    SlideConversionCallbackController runs. */}
+                {material.processing_status ? "View uploaded file" : "View PDF"}
               </a>
             ) : (
               <p className="text-sm text-gray-400">No file uploaded.</p>

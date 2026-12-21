@@ -26,7 +26,7 @@ const TYPE_OPTIONS: { value: MaterialType; label: string }[] = [
   { value: "video", label: "Video" },
   { value: "audio", label: "Audio" },
   { value: "tip", label: "Exam Tip" },
-  { value: "slides", label: "Slides (PDF)" },
+  { value: "slides", label: "Slides (PDF, PPTX, DOCX)" },
 ];
 
 /** Note and Tip both carry their content as body text; Video/Audio carry a URL instead. */
@@ -85,7 +85,7 @@ export default function MaterialFormModal({
     }
 
     if (!isEdit && isFileBased(type) && !slideFile) {
-      setFieldErrors({ slide_file: ["Choose a PDF to upload."] });
+      setFieldErrors({ slide_file: ["Choose a file to upload."] });
       return;
     }
 
@@ -247,7 +247,7 @@ export default function MaterialFormModal({
           ) : isFileBased(type) ? (
             <div>
               <Label htmlFor="slide_file">
-                {isEdit ? "Replace PDF (optional)" : "PDF"}
+                {isEdit ? "Replace file (optional)" : "PDF, PPTX, or DOCX"}
               </Label>
               {isEdit && material.file_url && (
                 <a
@@ -259,10 +259,19 @@ export default function MaterialFormModal({
                   View current file
                 </a>
               )}
+              {isEdit && material.processing_status && (
+                <p
+                  className={`mb-2 text-xs ${material.processing_status === "failed" ? "text-error-500" : "text-gray-500"}`}
+                >
+                  {material.processing_status === "failed"
+                    ? `Conversion failed: ${material.processing_error ?? "unknown error"}. Upload again to retry.`
+                    : "Converting to PDF in the background — this usually takes a minute or two."}
+                </p>
+              )}
               <input
                 id="slide_file"
                 type="file"
-                accept="application/pdf"
+                accept=".pdf,.pptx,.ppt,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
                 onChange={(e) => setSlideFile(e.target.files?.[0] ?? null)}
                 className="block w-full text-sm text-gray-600 file:mr-4 file:rounded-lg file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-600 dark:text-gray-300"
               />

@@ -1,9 +1,17 @@
 <?php
 
+use App\Domain\StudyLibrary\Http\Controllers\SlideConversionCallbackController;
 use App\Domain\StudyLibrary\Http\Controllers\StudyMaterialController;
 use App\Domain\StudyLibrary\Http\Controllers\SubjectController;
 use App\Domain\StudyLibrary\Http\Controllers\TopicController;
+use App\Domain\StudyLibrary\Http\Middleware\VerifyConversionCallbackSecret;
 use Illuminate\Support\Facades\Route;
+
+// Called by the GitHub Actions workflow ConvertSlideToPdfJob triggers, not
+// by a browser — deliberately outside the auth:sanctum group below, guarded
+// instead by a shared secret (see VerifyConversionCallbackSecret).
+Route::middleware(VerifyConversionCallbackSecret::class)
+    ->post('/study-library/internal/slide-conversion-callback', SlideConversionCallbackController::class);
 
 // Everything in StudyLibrary requires a logged-in user — there's no guest
 // browsing of study content — so auth:sanctum wraps the whole domain once

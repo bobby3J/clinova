@@ -44,12 +44,15 @@ class StoreStudyMaterialRequest extends FormRequest
             'body' => ['required_if:type,'.MaterialType::Note->value.','.MaterialType::Tip->value, 'nullable', 'string'],
             'url' => ['required_if:type,'.MaterialType::Video->value.','.MaterialType::Audio->value, 'nullable', 'url', 'max:2048'],
             // Slides is the one uploaded-file type — matches Sound's own
-            // upload rule (mimes/size), just pdf-only.
+            // upload rule (mimes/size). Anything other than pdf itself goes
+            // through ConvertSlideToPdfJob before it's viewable — see
+            // StudyMaterialController::store()'s dispatch of that job and
+            // ProcessingStatus's docblock.
             'slide_file' => [
                 'required_if:type,'.MaterialType::Slides->value,
                 'nullable',
                 'file',
-                'mimes:pdf',
+                'mimes:pdf,doc,docx,ppt,pptx',
                 'max:20480', // KB — matches public/.user.ini's upload_max_filesize
             ],
             'duration_minutes' => ['nullable', 'integer', 'min:1', 'max:600'],
