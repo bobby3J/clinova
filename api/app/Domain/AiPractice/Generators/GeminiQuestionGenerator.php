@@ -31,9 +31,7 @@ use Throwable;
  */
 class GeminiQuestionGenerator implements QuestionGenerator
 {
-    public function __construct(private TemplateQuestionGenerator $fallback)
-    {
-    }
+    public function __construct(private TemplateQuestionGenerator $fallback) {}
 
     public function generate(Topic $topic, Collection $materials, int $maxQuestions): array
     {
@@ -170,7 +168,9 @@ class GeminiQuestionGenerator implements QuestionGenerator
             - Be distinct from every other question — never repeat the same fact or near-duplicate wording.
             - Have exactly 4 options, plausible and mutually exclusive.
             - Have exactly one correct option, given as a 0-based index into the options array.
-            - Include a short explanation (1-2 sentences) of why that option is correct, referencing the material.
+            - Include a clear, moderately detailed explanation (3-5 sentences) of why that option is
+              correct — don't just restate it, actually teach the underlying concept the way a
+              lecturer would, grounded in and referencing the material directly.
             - Only be drawn from real subject-matter content. A slide deck's text can include a
               cover or contact slide (lecturer name, qualifications, email, phone number, course
               code, page numbers, dates) — ignore all of that entirely and never write a question
