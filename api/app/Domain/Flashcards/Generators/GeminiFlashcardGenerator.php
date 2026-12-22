@@ -168,6 +168,10 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
             - Have a concise, correct answer on the back ("answer"), answerable directly from
               the material above — do not invent facts not present in it.
             - Be distinct from every other flashcard — never repeat the same fact or near-duplicate wording.
+            - Only be drawn from real subject-matter content. A slide deck's text can include a
+              cover or contact slide (lecturer name, qualifications, email, phone number, course
+              code, page numbers, dates) — ignore all of that entirely and never write a card
+              about it, even if it's the only content on a slide.
 
             If the material does not contain enough distinct, grounded facts to support
             {$maxCards} non-repetitive flashcards, return fewer rather than inventing information

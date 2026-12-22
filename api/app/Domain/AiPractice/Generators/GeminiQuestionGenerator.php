@@ -25,9 +25,9 @@ use Throwable;
  * Any failure (missing key, network error, rate limit, unparsable output)
  * falls back to TemplateQuestionGenerator rather than breaking the feature
  * outright — a real API call has real failure modes a free local generator
- * doesn't, and this is student-facing. The fallback's own "Template-
- * generated, not AI" explanation text makes a fallback visible if it
- * happens, rather than silently pretending to be AI output.
+ * doesn't, and this is student-facing. That fallback no longer marks its
+ * own output as non-AI in the explanation text shown to students — kept
+ * that distinction in logs/comments instead of in front of them.
  */
 class GeminiQuestionGenerator implements QuestionGenerator
 {
@@ -171,6 +171,10 @@ class GeminiQuestionGenerator implements QuestionGenerator
             - Have exactly 4 options, plausible and mutually exclusive.
             - Have exactly one correct option, given as a 0-based index into the options array.
             - Include a short explanation (1-2 sentences) of why that option is correct, referencing the material.
+            - Only be drawn from real subject-matter content. A slide deck's text can include a
+              cover or contact slide (lecturer name, qualifications, email, phone number, course
+              code, page numbers, dates) — ignore all of that entirely and never write a question
+              about it, even if it's the only content on a slide.
 
             If the material does not contain enough distinct, grounded facts to support
             {$maxQuestions} non-repetitive questions, return fewer rather than inventing
