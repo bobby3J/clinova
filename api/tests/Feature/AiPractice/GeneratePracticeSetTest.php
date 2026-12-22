@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\AiPractice;
 
+use App\Domain\AiPractice\Contracts\QuestionGenerator;
+use App\Domain\AiPractice\Models\TopicQuestionCache;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Domain\StudyLibrary\Models\Topic;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
@@ -116,5 +119,82 @@ class GeneratePracticeSetTest extends TestCase
 
         $response->assertCreated();
         $this->assertCount(1, $response->json('data.questions'));
+    }
+
+    /**
+     * Gemini's free tier has a hard daily cap on generateContent calls —
+     * calling the generator fresh on every single request exhausted it
+     * within a day across all students, silently falling back to the much
+     * lower-quality TemplateQuestionGenerator for everyone. A second
+     * request for the same topic must reuse the cached pool instead of
+     * invoking the generator again.
+     */
+    public function test_a_second_request_for_the_same_topic_reuses_the_cached_questions(): void
+    {
+        $topic = Topic::factory()->create();
+        StudyMaterial::factory()->published()->create([
+            'topic_id' => $topic->id,
+            'type' => 'note',
+            'body' => 'The normal adult resting heart rate ranges from sixty to one hundred beats per minute.',
+        ]);
+
+        $fake = $this->countingFakeGenerator();
+        $this->app->instance(QuestionGenerator::class, $fake);
+
+        $student = $this->student();
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+
+        $this->assertSame(1, $fake->calls);
+    }
+
+    public function test_the_cache_is_refreshed_once_it_expires(): void
+    {
+        $topic = Topic::factory()->create();
+        StudyMaterial::factory()->published()->create([
+            'topic_id' => $topic->id,
+            'type' => 'note',
+            'body' => 'The normal adult resting heart rate ranges from sixty to one hundred beats per minute.',
+        ]);
+
+        $fake = $this->countingFakeGenerator();
+        $this->app->instance(QuestionGenerator::class, $fake);
+
+        $student = $this->student();
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+
+        TopicQuestionCache::where('topic_id', $topic->id)->update(['generated_at' => now()->subHours(25)]);
+
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+
+        $this->assertSame(2, $fake->calls);
+    }
+
+    private function countingFakeGenerator(): QuestionGenerator
+    {
+        return new class implements QuestionGenerator
+        {
+            public int $calls = 0;
+
+            public function generate(Topic $topic, Collection $materials, int $maxQuestions): array
+            {
+                $this->calls++;
+
+                return [[
+                    'question' => 'Cached question '.$this->calls,
+                    'options' => ['a', 'b', 'c', 'd'],
+                    'correct_option' => 0,
+                    'explanation' => 'because',
+                ]];
+            }
+        };
     }
 }
