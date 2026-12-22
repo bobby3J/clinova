@@ -29,6 +29,18 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- Blanked out regardless of whatever real value a developer's own
+             .env has — GeneratePracticeSetAction and friends are meant to
+             exercise TemplateQuestionGenerator/TemplateFlashcardGenerator
+             deterministically in tests via a fake Question/FlashcardGenerator
+             binding, never a real external call. Without this, a developer
+             with a working GEMINI_API_KEY/GROQ_API_KEY in their local .env
+             gets genuinely non-deterministic test failures (and burns real
+             quota) the moment a test exercises this path without its own
+             fake binding. -->
+        <env name="AI_PROVIDER" value=""/>
+        <env name="GEMINI_API_KEY" value=""/>
+        <env name="GROQ_API_KEY" value=""/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
