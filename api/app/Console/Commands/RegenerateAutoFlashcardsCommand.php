@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Domain\Flashcards\Actions\GenerateFlashcardsForMaterialAction;
 use App\Domain\Flashcards\Models\FlashcardDeck;
-use App\Domain\Shared\Enums\ContentStatus;
 use App\Domain\StudyLibrary\Enums\MaterialType;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Domain\StudyLibrary\Models\Topic;
@@ -13,18 +12,17 @@ use Illuminate\Console\Command;
 /**
  * GenerateFlashcardsForMaterialAction only ever runs once, at the moment a
  * material is published — a material published while Gemini's quota was
- * exhausted, or before AI_PROVIDER=groq existed, got stuck with whatever
- * TemplateFlashcardGenerator produced (or, for a material published before
- * flashcard auto-generation existed at all, nothing). This re-runs
- * generation for every topic's already-published materials against
- * whichever generator is bound right now, replacing the auto-generated
- * deck's cards entirely rather than appending to them.
+ * exhausted, before AI_PROVIDER=groq existed, or before the content format
+ * changed from question/answer to a plain study point, got stuck with
+ * whatever that older pass produced. This re-runs generation for every
+ * topic's already-published materials against whichever generator is
+ * bound right now, replacing the auto-generated deck's cards entirely
+ * rather than appending to them.
  *
- * Safe to run any time an admin hasn't published that specific
- * auto-generated deck yet — students only ever see cards from a
- * *published* deck (see FlashcardController::index()), so wiping an
- * unpublished deck's cards can't disrupt anything a student has seen.
- * Confirm that before running this against a deck that's actually live.
+ * Safe to run against an already-published deck too: there's no SRS or
+ * per-student progress tied to a card anymore (see FlashcardController),
+ * so swapping a deck's cards never orphans anything — a student just sees
+ * the refreshed set next time they open it.
  */
 class RegenerateAutoFlashcardsCommand extends Command
 {
@@ -51,12 +49,6 @@ class RegenerateAutoFlashcardsCommand extends Command
 
         foreach ($topics as $topic) {
             $deck = FlashcardDeck::where('topic_id', $topic->id)->where('is_auto_generated', true)->first();
-
-            if ($deck && $deck->status === ContentStatus::Published) {
-                $this->warn("  [{$topic->id}] {$topic->name} — deck is already published, skipped (would orphan student progress).");
-
-                continue;
-            }
 
             $before = $deck?->flashcards()->count() ?? 0;
             $deck?->flashcards()->delete();

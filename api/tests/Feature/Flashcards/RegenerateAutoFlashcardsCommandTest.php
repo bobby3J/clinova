@@ -52,7 +52,12 @@ class RegenerateAutoFlashcardsCommandTest extends TestCase
         $this->assertGreaterThan(0, $deck->flashcards()->count());
     }
 
-    public function test_it_never_touches_an_already_published_deck(): void
+    /**
+     * No SRS/per-student progress is tied to a card anymore — swapping an
+     * already-published deck's cards is safe, so this rebuilds it like any
+     * other deck rather than skipping it.
+     */
+    public function test_it_also_rebuilds_an_already_published_decks_cards(): void
     {
         $topic = Topic::factory()->create();
         $material = StudyMaterial::factory()->published()->create([
@@ -64,11 +69,13 @@ class RegenerateAutoFlashcardsCommandTest extends TestCase
 
         $deck = FlashcardDeck::where('topic_id', $topic->id)->where('is_auto_generated', true)->firstOrFail();
         $deck->update(['status' => ContentStatus::Published]);
-        $cardId = $deck->flashcards()->first()->id;
+        $staleCardId = $deck->flashcards()->first()->id;
 
         $this->artisan('flashcards:regenerate-auto-decks')->assertSuccessful();
 
-        $this->assertDatabaseHas('flashcards', ['id' => $cardId]);
+        $this->assertDatabaseMissing('flashcards', ['id' => $staleCardId]);
+        $this->assertSame(ContentStatus::Published, $deck->fresh()->status);
+        $this->assertGreaterThan(0, $deck->fresh()->flashcards()->count());
     }
 
     public function test_the_topic_option_limits_which_decks_are_touched(): void
