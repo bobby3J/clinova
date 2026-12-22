@@ -38,7 +38,23 @@ class PdfTextExtractor
             return '';
         }
 
+        return self::sanitize($text);
+    }
+
+    /**
+     * Custom slide-deck fonts often map their bullet/icon glyphs to codepoints
+     * with no real character behind them — smalot/pdfparser passes those
+     * through as-is, and they land in generated quiz content as a literal
+     * "tofu box" (e.g. an answer option reading "□Major"). Stripping the
+     * Unicode Private Use Areas (plus stray control characters) removes that
+     * junk before it ever reaches a generator.
+     */
+    public static function sanitize(string $text): string
+    {
+        $text = preg_replace('/[\x{E000}-\x{F8FF}\x{F0000}-\x{FFFFD}\x{100000}-\x{10FFFD}]/u', '', $text) ?? $text;
+        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text) ?? $text;
         $text = preg_replace('/[ \t]+/', ' ', $text) ?? '';
+
         $lines = collect(preg_split('/\r\n|\r|\n/', $text))
             ->map(fn ($line) => trim($line))
             ->filter(fn ($line) => $line !== '');
