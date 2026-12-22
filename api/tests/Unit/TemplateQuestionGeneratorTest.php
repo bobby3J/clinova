@@ -28,6 +28,37 @@ class TemplateQuestionGeneratorTest extends TestCase
         }
     }
 
+    public function test_it_never_blanks_a_title_slides_author_credit_line(): void
+    {
+        $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
+        $material->extracted_text = "Caleb Kesse Firempong (PhD)\nCarbohydrates are the most abundant biomolecules on earth.";
+
+        $result = (new TemplateQuestionGenerator)->generate(
+            new Topic(['name' => 'Topic']),
+            collect([$material]),
+            50,
+        );
+
+        foreach ($result['questions'] as $question) {
+            $this->assertStringNotContainsString('Firempong', $question['question']);
+            $this->assertStringNotContainsString('Caleb', $question['question']);
+        }
+    }
+
+    public function test_it_still_blanks_an_ordinary_sentence_that_mentions_a_credential_in_passing(): void
+    {
+        $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
+        $material->extracted_text = 'The patient was assisted by a Registered Nurse (RN) during the procedure.';
+
+        $result = (new TemplateQuestionGenerator)->generate(
+            new Topic(['name' => 'Topic']),
+            collect([$material]),
+            50,
+        );
+
+        $this->assertNotEmpty($result['questions']);
+    }
+
     /**
      * str_word_count() and the whitespace tokenizer used to build the
      * blanked sentence disagreed on lines with embedded symbols (a Greek

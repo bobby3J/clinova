@@ -75,7 +75,7 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
             ->flatMap(fn ($line) => preg_split('/(?<=[.!?])\s+/', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(fn ($unit) => trim($unit))
             ->filter(fn ($unit) => count(preg_split('/\s+/', $unit, -1, PREG_SPLIT_NO_EMPTY) ?: []) >= 4)
-            ->reject(fn ($unit) => $this->looksLikeContactInfo($unit))
+            ->reject(fn ($unit) => $this->looksLikeContactInfo($unit) || $this->looksLikeAuthorCredit($unit))
             ->values();
     }
 
@@ -84,6 +84,26 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
         return (bool) preg_match('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', $text)
             || (bool) preg_match('#https?://|www\.#i', $text)
             || (bool) preg_match('/(?:\+?\d[\s().-]*){7,}/', $text);
+    }
+
+    /**
+     * See TemplateQuestionGenerator::looksLikeAuthorCredit — same reasoning,
+     * duplicated per this codebase's established pattern for the two
+     * Template generators.
+     */
+    private function looksLikeAuthorCredit(string $text): bool
+    {
+        $credentials = 'PhD|MD|MBChB|MBBS|MSc|BSc|MPH|RN|RM|RGN|MSN|BSN|DNP|Prof\.?|Dr\.?|BPharm|PharmD';
+
+        if (! preg_match('/^(?<name>.+?)\s*\((?:'.$credentials.')\.?\)\.?$/i', trim($text), $matches)) {
+            return false;
+        }
+
+        $nameWords = preg_split('/\s+/', trim($matches['name']), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return count($nameWords) >= 1
+            && count($nameWords) <= 4
+            && collect($nameWords)->every(fn ($word) => (bool) preg_match('/^[A-Z][a-z.\'-]*$/', $word));
     }
 
     private function longestWordIndex(array $words): ?int
