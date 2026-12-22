@@ -27,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
         // binding never needs a guard. Controlled by AI_PROVIDER rather than
         // hardcoded so a quota/outage on one provider is a config change,
         // not a deploy.
-        $isGroq = config('services.ai_provider') === 'groq';
+        $isGroq = strtolower(trim((string) config('services.ai_provider'))) === 'groq';
 
         $this->app->bind(QuestionGenerator::class, $isGroq ? GroqQuestionGenerator::class : GeminiQuestionGenerator::class);
         $this->app->bind(FlashcardGenerator::class, $isGroq ? GroqFlashcardGenerator::class : GeminiFlashcardGenerator::class);

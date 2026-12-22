@@ -63,7 +63,8 @@ class TemplateQuestionGenerator implements QuestionGenerator
 
         $fullWordPool = collect(preg_split('/\s+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(fn ($w) => trim($w, ".,;:!?\"'()"))
-            ->filter(fn ($w) => strlen($w) >= 4);
+            ->filter(fn ($w) => strlen($w) >= 4)
+            ->reject(fn ($w) => $this->looksLikeContactInfo($w));
 
         return $sentences
             ->take($limit)

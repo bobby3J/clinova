@@ -28,6 +28,22 @@ class TemplateQuestionGeneratorTest extends TestCase
         }
     }
 
+    public function test_it_never_offers_an_email_address_as_a_distractor_option(): void
+    {
+        $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
+        $material->extracted_text = "Caleb Kesse (PhD)\nEmail: calebuse@yahoo.com\nDisaccharides are the simplest oligosaccharides in the diet.";
+
+        $result = (new TemplateQuestionGenerator)->generate(
+            new Topic(['name' => 'Topic']),
+            collect([$material]),
+            50,
+        );
+
+        foreach ($result['questions'] as $question) {
+            $this->assertNotContains('calebuse@yahoo.com', $question['options']);
+        }
+    }
+
     public function test_it_never_blanks_a_title_slides_author_credit_line(): void
     {
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
