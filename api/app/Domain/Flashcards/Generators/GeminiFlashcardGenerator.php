@@ -172,6 +172,9 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
               cover or contact slide (lecturer name, qualifications, email, phone number, course
               code, page numbers, dates) — ignore all of that entirely and never write a card
               about it, even if it's the only content on a slide.
+            - Test genuine understanding (application, reasoning, comparison, clinical relevance) —
+              never a bare sentence-completion blank that just echoes the material's own wording
+              back with one word missing.
 
             If the material does not contain enough distinct, grounded facts to support
             {$maxCards} non-repetitive flashcards, return fewer rather than inventing information

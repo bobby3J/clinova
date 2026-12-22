@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Domain\AiPractice\Contracts\QuestionGenerator;
 use App\Domain\AiPractice\Generators\GeminiQuestionGenerator;
+use App\Domain\AiPractice\Generators\GroqQuestionGenerator;
 use App\Domain\Flashcards\Contracts\FlashcardGenerator;
 use App\Domain\Flashcards\Generators\GeminiFlashcardGenerator;
+use App\Domain\Flashcards\Generators\GroqFlashcardGenerator;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Support\Facades\DB;
@@ -19,14 +21,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Real AI generation via Gemini's free tier — see QuestionGenerator's
-        // docblock. GeminiQuestionGenerator falls back to TemplateQuestionGenerator
-        // internally on any API failure, so this binding never needs a guard.
-        $this->app->bind(QuestionGenerator::class, GeminiQuestionGenerator::class);
+        // Real AI generation — see QuestionGenerator's docblock. Either
+        // provider falls back to TemplateQuestionGenerator/
+        // TemplateFlashcardGenerator internally on any API failure, so this
+        // binding never needs a guard. Controlled by AI_PROVIDER rather than
+        // hardcoded so a quota/outage on one provider is a config change,
+        // not a deploy.
+        $isGroq = config('services.ai_provider') === 'groq';
 
-        // Same reasoning as QuestionGenerator above — GeminiFlashcardGenerator
-        // falls back to TemplateFlashcardGenerator internally on any failure.
-        $this->app->bind(FlashcardGenerator::class, GeminiFlashcardGenerator::class);
+        $this->app->bind(QuestionGenerator::class, $isGroq ? GroqQuestionGenerator::class : GeminiQuestionGenerator::class);
+        $this->app->bind(FlashcardGenerator::class, $isGroq ? GroqFlashcardGenerator::class : GeminiFlashcardGenerator::class);
     }
 
     /**

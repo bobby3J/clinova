@@ -35,9 +35,20 @@ return [
         ],
     ],
 
+    // Which real AI provider QuestionGenerator/FlashcardGenerator bind to —
+    // see AppServiceProvider::register(). 'gemini' or 'groq'; either one
+    // falls back to the Template generator internally on any failure, so
+    // switching this is the entire swap, nothing else to change.
+    'ai_provider' => env('AI_PROVIDER', 'gemini'),
+
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
+    ],
+
+    'groq' => [
+        'key' => env('GROQ_API_KEY'),
+        'model' => env('GROQ_MODEL', 'llama-3.3-70b-versatile'),
     ],
 
     /*
