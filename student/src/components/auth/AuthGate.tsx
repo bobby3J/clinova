@@ -1,5 +1,6 @@
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "../../context/AuthContext";
+import { useStudySession } from "../../context/StudySessionContext";
 import { isStudent } from "../../types/auth";
 
 /**
@@ -7,9 +8,16 @@ import { isStudent } from "../../types/auth";
  * check — this app is student-only. An admin or lecturer account signing
  * in here (e.g. by mistake) gets the same "not allowed" treatment a
  * student gets trying to reach the admin console.
+ *
+ * Also resumes an in-progress Study With Me session: landing anywhere else
+ * while one is active (e.g. after the reload that restores it from
+ * localStorage — see StudySessionContext) routes straight back to its
+ * timer instead of leaving it running invisibly in the background.
  */
 export default function AuthGate() {
   const { user, loading } = useAuth();
+  const { session } = useStudySession();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -34,6 +42,10 @@ export default function AuthGate() {
         </p>
       </div>
     );
+  }
+
+  if (session && !location.pathname.startsWith("/study-with-me")) {
+    return <Navigate to="/study-with-me/active" replace />;
   }
 
   return <Outlet />;
