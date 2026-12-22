@@ -24,7 +24,7 @@ class AnswerPracticeQuestionTest extends TestCase
             'question' => 'Fill in the blank: "The normal adult _____ rate is 60-100 bpm."',
             'options' => ['heart', 'respiratory', 'metabolic', 'growth'],
             'correct_option' => 0,
-            'explanation' => 'Template-generated, not AI — the full sentence reads: "The normal adult heart rate is 60-100 bpm."',
+            'explanation' => 'The full sentence reads: "The normal adult heart rate is 60-100 bpm."',
             'order' => 0,
         ]);
     }

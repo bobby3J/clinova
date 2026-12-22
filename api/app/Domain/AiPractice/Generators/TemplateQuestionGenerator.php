@@ -8,13 +8,14 @@ use App\Domain\StudyLibrary\Models\Topic;
 use Illuminate\Support\Collection;
 
 /**
- * The real, working implementation bound today (see AppServiceProvider)
- * while an LLM provider is still undecided — genuinely functional, not a
- * fake/broken placeholder, but deliberately **not** AI: a simple
- * fill-in-the-blank generator built from a material's own text, with no
- * external API call at all. Every question this produces says so in its
- * `explanation` field, so a student (or anyone reading the API response)
- * never mistakes this for real AI-generated practice.
+ * GeminiQuestionGenerator's fallback for whenever that real API call fails
+ * — genuinely functional, not a fake/broken placeholder, but deliberately
+ * **not** AI: a simple fill-in-the-blank generator built from a material's
+ * own text, with no external API call at all. The explanation text it
+ * produces doesn't call this out to the student (that distinction matters
+ * for logs and code, not for someone mid-quiz), so don't reintroduce a
+ * "not AI"-style disclaimer here without checking that's actually wanted
+ * again.
  *
  * One question per *qualifying sentence*, not one per material — a single
  * material with enough body text can alone produce dozens of questions.
@@ -102,7 +103,7 @@ class TemplateQuestionGenerator implements QuestionGenerator
             'question' => 'Fill in the blank (from "'.$material->title.'"): "'.implode(' ', $blanked).'"',
             'options' => $options->all(),
             'correct_option' => $options->search($answerWord),
-            'explanation' => 'Template-generated, not AI — the full sentence reads: "'.$sentence.'"',
+            'explanation' => 'The full sentence reads: "'.$sentence.'"',
         ];
     }
 
@@ -117,7 +118,7 @@ class TemplateQuestionGenerator implements QuestionGenerator
             'question' => 'What type of resource is "'.$material->title.'"?',
             'options' => $options->all(),
             'correct_option' => $options->search($correctLabel),
-            'explanation' => 'Template-generated, not AI — "'.$material->title.'" is a '.$correctLabel.' resource.',
+            'explanation' => '"'.$material->title.'" is a '.$correctLabel.' resource.',
         ];
     }
 
@@ -127,8 +128,21 @@ class TemplateQuestionGenerator implements QuestionGenerator
      * punctuation at all, so treating the whole text as one punctuation-
      * delimited stream (the old approach) either merged a deck's bullets
      * into one run-on line or lost them if PdfTextExtractor had already
-     * collapsed the line breaks. A 4-word floor (down from 6) keeps most
-     * real bullets usable while still skipping bare headers/page numbers.
+     * collapsed the line breaks. A 4-token floor (down from a 6-word
+     * str_word_count() floor) keeps most real bullets usable while still
+     * skipping bare headers/page numbers — counted the same way
+     * buildBlankQuestion tokenizes the line (split on whitespace), not via
+     * str_word_count(), which disagreed on anything with embedded symbols
+     * (e.g. "Glcα1-4Glc" reads as multiple "words" to str_word_count() but
+     * is one single whitespace-delimited token) and could let through a
+     * line with only one real token to blank, producing a question that
+     * was just "_____" with nothing else.
+     *
+     * Also drops any line containing an email address, URL, or phone
+     * number — slide decks routinely have a title/contact slide ("Dr. X,
+     * email: name@example.com"), and blanking out the longest word on a
+     * line like that asks the student to recall someone's email address,
+     * not anything they were actually taught.
      *
      * @return Collection<int, string>
      */
@@ -137,8 +151,16 @@ class TemplateQuestionGenerator implements QuestionGenerator
         return collect(preg_split('/\r\n|\r|\n/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->flatMap(fn ($line) => preg_split('/(?<=[.!?])\s+/', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(fn ($unit) => trim($unit))
-            ->filter(fn ($unit) => str_word_count($unit) >= 4)
+            ->filter(fn ($unit) => count(preg_split('/\s+/', $unit, -1, PREG_SPLIT_NO_EMPTY) ?: []) >= 4)
+            ->reject(fn ($unit) => $this->looksLikeContactInfo($unit))
             ->values();
+    }
+
+    private function looksLikeContactInfo(string $text): bool
+    {
+        return (bool) preg_match('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', $text)
+            || (bool) preg_match('#https?://|www\.#i', $text)
+            || (bool) preg_match('/(?:\+?\d[\s().-]*){7,}/', $text);
     }
 
     private function longestWordIndex(array $words): ?int

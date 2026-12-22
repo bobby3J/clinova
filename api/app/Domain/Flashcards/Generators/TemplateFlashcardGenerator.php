@@ -62,7 +62,10 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
     /**
      * Splits on line breaks first, then sentence punctuation within each
      * line — see TemplateQuestionGenerator::splitIntoUnits for why slide
-     * bullets need this instead of a single punctuation-delimited split.
+     * bullets need this instead of a single punctuation-delimited split,
+     * why the floor is a whitespace-token count rather than
+     * str_word_count(), and why a line with an email/URL/phone number is
+     * rejected outright.
      *
      * @return Collection<int, string>
      */
@@ -71,8 +74,16 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
         return collect(preg_split('/\r\n|\r|\n/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->flatMap(fn ($line) => preg_split('/(?<=[.!?])\s+/', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(fn ($unit) => trim($unit))
-            ->filter(fn ($unit) => str_word_count($unit) >= 4)
+            ->filter(fn ($unit) => count(preg_split('/\s+/', $unit, -1, PREG_SPLIT_NO_EMPTY) ?: []) >= 4)
+            ->reject(fn ($unit) => $this->looksLikeContactInfo($unit))
             ->values();
+    }
+
+    private function looksLikeContactInfo(string $text): bool
+    {
+        return (bool) preg_match('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', $text)
+            || (bool) preg_match('#https?://|www\.#i', $text)
+            || (bool) preg_match('/(?:\+?\d[\s().-]*){7,}/', $text);
     }
 
     private function longestWordIndex(array $words): ?int
