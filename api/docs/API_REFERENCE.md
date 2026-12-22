@@ -81,7 +81,6 @@ No pagination exists anywhere yet — every index endpoint returns its full resu
 | `Track` | `nursing`, `midwifery` |
 | `ContentStatus` | `draft`, `in_review`, `published` |
 | `MaterialType` | `note`, `video`, `audio`, `tip` (added 2026-10-06 — lecturer-authored exam tips; text-based like `note`, not URL-based), `slides` (added 2026-10-29 — uploaded PDF, not URL-based or typed text; see `StudyMaterial.file_url`) |
-| `ProgressStatus` | `new`, `learning`, `mastered` |
 | `SessionType` | `focus`, `break` (every session created via the API is currently always `focus`) |
 | `TicketStatus` | `open`, `in_progress`, `resolved` (added 2026-10-21 — Support domain) |
 
@@ -93,7 +92,6 @@ Copy-paste starting point — matches the Resources exactly, including which fie
 export type Track = 'nursing' | 'midwifery';
 export type ContentStatus = 'draft' | 'in_review' | 'published';
 export type MaterialType = 'note' | 'video' | 'audio' | 'tip' | 'slides';
-export type ProgressStatus = 'new' | 'learning' | 'mastered';
 export type SessionType = 'focus' | 'break';
 
 export interface User {
@@ -152,18 +150,8 @@ export interface FlashcardDeck {
 export interface Flashcard {
   id: number;
   deck_id: number;
-  question: string;
-  answer: string;
+  content: string;          // a single standalone study-point statement — no question/answer flip, no SRS
   order: number;
-}
-
-export interface FlashcardProgress {
-  flashcard_id: number;
-  status: ProgressStatus;
-  ease_factor: number;      // always a JS number, backend converts from its internal decimal string
-  interval_days: number;
-  last_reviewed_at: string | null;
-  next_review_at: string | null;
 }
 
 export interface Sound {
@@ -422,6 +410,11 @@ explicitly here now rather than as one type's inverse.
 
 All routes under `/flashcards`, all require authentication. Same role note as StudyLibrary above: "admin" in the Auth column means "admin or lecturer" as of 2026-10-06.
 
+A card is a single standalone study-point statement (`content`) — no question/answer flip, no
+spaced-repetition scheduling. The SM-2 review system (`/due`, `/{flashcard}/review`,
+`UserFlashcardProgress`) was removed entirely 2026-12-22 in favor of a plain scrollable list of
+study points per topic.
+
 | Method | Path | Auth | Returns |
 |---|---|---|---|
 | GET | `/decks` | any | `ApiListResponse<FlashcardDeck>` — students see published only, each deck includes `card_count` |
@@ -433,8 +426,6 @@ All routes under `/flashcards`, all require authentication. Same role note as St
 | POST | `/cards` | admin | `ApiResponse<Flashcard>` |
 | PATCH | `/cards/{flashcard}` | admin | `ApiResponse<Flashcard>` |
 | DELETE | `/cards/{flashcard}` | admin | `204` — also writes an Admin activity-log entry (`deleted_flashcard`, added 2026-10-05) |
-| GET | `/due` | any | `ApiListResponse<Flashcard>` — cards due for *the calling user*, published decks only |
-| POST | `/{flashcard}/review` | any, but only if the card's deck is published | `ApiResponse<FlashcardProgress>` |
 
 **POST `/decks`**
 ```json
@@ -443,19 +434,9 @@ All routes under `/flashcards`, all require authentication. Same role note as St
 
 **POST `/cards`**
 ```json
-{ "deck_id": "integer, required, must exist", "question": "string, required", "answer": "string, required", "order": "integer, optional" }
+{ "deck_id": "integer, required, must exist", "content": "string, required", "order": "integer, optional" }
 ```
 Authorization here checks the *deck's* `update` ability, not a Flashcard-level permission — a `403` on this endpoint means "you can't edit that deck," same rule as publishing it.
-
-**POST `/{flashcard}/review`** — the SM-2 endpoint:
-```json
-// request
-{ "quality": "integer, required, 0-5" }
-// response
-{ "data": { "flashcard_id": 6, "status": "learning", "ease_factor": 2.6, "interval_days": 1,
-            "last_reviewed_at": "2026-...", "next_review_at": "2026-..." } }
-```
-`quality` 0-2 = failed recall (interval resets to 1 day, ease factor untouched). 3-5 = success, interval grows. First-ever review of a card returns `201`; reviewing one with existing progress returns `200`.
 
 ---
 

@@ -46,8 +46,7 @@ class FlashcardTest extends TestCase
         $this->actingAs($this->student())
             ->postJson('/api/flashcards/cards', [
                 'deck_id' => $deck->id,
-                'question' => 'Hacked question?',
-                'answer' => 'Hacked answer.',
+                'content' => 'Hacked study point.',
             ])
             ->assertForbidden();
     }
@@ -65,8 +64,7 @@ class FlashcardTest extends TestCase
         $this->actingAs($this->admin())
             ->postJson('/api/flashcards/cards', [
                 'deck_id' => 999999,
-                'question' => 'Orphan question?',
-                'answer' => 'Orphan answer.',
+                'content' => 'Orphan study point.',
             ])
             ->assertForbidden();
     }
@@ -78,15 +76,14 @@ class FlashcardTest extends TestCase
         $response = $this->actingAs($this->admin())
             ->postJson('/api/flashcards/cards', [
                 'deck_id' => $deck->id,
-                'question' => 'Normal adult resting heart rate range?',
-                'answer' => '60-100 beats per minute',
+                'content' => 'Normal adult resting heart rate ranges from 60-100 beats per minute.',
                 'order' => 1,
             ]);
 
         $response->assertCreated();
         $this->assertDatabaseHas('flashcards', [
             'deck_id' => $deck->id,
-            'question' => 'Normal adult resting heart rate range?',
+            'content' => 'Normal adult resting heart rate ranges from 60-100 beats per minute.',
         ]);
     }
 
@@ -103,8 +100,7 @@ class FlashcardTest extends TestCase
         $response = $this->actingAs($this->admin())
             ->postJson('/api/flashcards/cards', [
                 'deck_id' => $deck->id,
-                'question' => 'No explicit order?',
-                'answer' => 'Should default to 0.',
+                'content' => 'No explicit order should default to 0.',
             ]);
 
         $response->assertCreated();
@@ -113,24 +109,24 @@ class FlashcardTest extends TestCase
 
     public function test_admin_can_update_a_card(): void
     {
-        $card = Flashcard::factory()->create(['question' => 'Old question?']);
+        $card = Flashcard::factory()->create(['content' => 'Old study point.']);
 
         $this->actingAs($this->admin())
-            ->patchJson("/api/flashcards/cards/{$card->id}", ['question' => 'New question?'])
+            ->patchJson("/api/flashcards/cards/{$card->id}", ['content' => 'New study point.'])
             ->assertOk();
 
-        $this->assertDatabaseHas('flashcards', ['id' => $card->id, 'question' => 'New question?']);
+        $this->assertDatabaseHas('flashcards', ['id' => $card->id, 'content' => 'New study point.']);
     }
 
     public function test_students_cannot_update_a_card(): void
     {
-        $card = Flashcard::factory()->create(['question' => 'Old question?']);
+        $card = Flashcard::factory()->create(['content' => 'Old study point.']);
 
         $this->actingAs($this->student())
-            ->patchJson("/api/flashcards/cards/{$card->id}", ['question' => 'Hacked question?'])
+            ->patchJson("/api/flashcards/cards/{$card->id}", ['content' => 'Hacked study point.'])
             ->assertForbidden();
 
-        $this->assertDatabaseHas('flashcards', ['id' => $card->id, 'question' => 'Old question?']);
+        $this->assertDatabaseHas('flashcards', ['id' => $card->id, 'content' => 'Old study point.']);
     }
 
     public function test_admin_can_delete_a_card(): void
@@ -157,13 +153,13 @@ class FlashcardTest extends TestCase
 
     /**
      * See StudyLibrary\SubjectTest's equivalent — same reasoning. The
-     * description truncates the question (Str::limit, 50 chars) since a
+     * description truncates the content (Str::limit, 50 chars) since a
      * card has no title field to log instead.
      */
     public function test_deleting_a_card_creates_an_activity_log_entry(): void
     {
         $admin = $this->admin();
-        $card = Flashcard::factory()->create(['question' => 'What is the normal fetal heart rate range?']);
+        $card = Flashcard::factory()->create(['content' => 'Normal fetal heart rate ranges from 110-160 bpm.']);
 
         $this->actingAs($admin)
             ->deleteJson("/api/flashcards/cards/{$card->id}")
@@ -174,7 +170,7 @@ class FlashcardTest extends TestCase
             'action' => 'deleted_flashcard',
             'subject_type' => (new Flashcard)->getMorphClass(),
             'subject_id' => $card->id,
-            'description' => 'Deleted flashcard "What is the normal fetal heart rate range?"',
+            'description' => 'Deleted flashcard "Normal fetal heart rate ranges from 110-160 bpm."',
         ]);
     }
 }

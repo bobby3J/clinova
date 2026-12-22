@@ -2,11 +2,12 @@
 
 namespace App\Domain\Flashcards\Http\Resources;
 
+use App\Domain\Flashcards\Models\Flashcard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \App\Domain\Flashcards\Models\Flashcard
+ * @mixin Flashcard
  */
 class FlashcardResource extends JsonResource
 {
@@ -15,8 +16,7 @@ class FlashcardResource extends JsonResource
         return [
             'id' => $this->id,
             'deck_id' => $this->deck_id,
-            'question' => $this->question,
-            'answer' => $this->answer,
+            'content' => $this->content,
             'order' => $this->order,
         ];
     }

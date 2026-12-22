@@ -29,8 +29,7 @@ export interface FlashcardDeck {
 export interface Flashcard {
   id: number;
   deck_id: number;
-  question: string;
-  answer: string;
+  content: string;
   order: number;
 }
 
@@ -48,13 +47,11 @@ export interface UpdateFlashcardDeckPayload {
 
 export interface CreateFlashcardPayload {
   deck_id: number;
-  question: string;
-  answer: string;
+  content: string;
   order?: number;
 }
 
 export interface UpdateFlashcardPayload {
-  question?: string;
-  answer?: string;
+  content?: string;
   order?: number;
 }

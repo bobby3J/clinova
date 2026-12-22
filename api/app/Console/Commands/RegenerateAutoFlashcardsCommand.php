@@ -21,10 +21,10 @@ use Illuminate\Console\Command;
  * deck's cards entirely rather than appending to them.
  *
  * Safe to run any time an admin hasn't published that specific
- * auto-generated deck yet — see FlashcardProgressController::index(), which
- * only ever surfaces cards from a *published* deck, so wiping an unpublished
- * deck's cards can't orphan a student's review progress. Confirm that before
- * running this against a deck that's actually live.
+ * auto-generated deck yet — students only ever see cards from a
+ * *published* deck (see FlashcardController::index()), so wiping an
+ * unpublished deck's cards can't disrupt anything a student has seen.
+ * Confirm that before running this against a deck that's actually live.
  */
 class RegenerateAutoFlashcardsCommand extends Command
 {

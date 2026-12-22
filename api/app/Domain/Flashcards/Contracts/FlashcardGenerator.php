@@ -16,7 +16,7 @@ use App\Domain\StudyLibrary\Models\StudyMaterial;
 interface FlashcardGenerator
 {
     /**
-     * @return array<int, array{question: string, answer: string}>
+     * @return array<int, array{content: string}>
      */
     public function generate(StudyMaterial $material, int $maxCards): array;
 }

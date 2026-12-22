@@ -11,22 +11,19 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class FlashcardFactory extends Factory
 {
-    private const PAIRS = [
-        ['q' => 'Normal adult resting heart rate range?', 'a' => '60-100 beats per minute'],
-        ['q' => 'First-line treatment for anaphylaxis?', 'a' => 'Intramuscular epinephrine'],
-        ['q' => 'Normal fasting blood glucose range?', 'a' => '70-100 mg/dL'],
-        ['q' => 'Apgar score components?', 'a' => 'Appearance, Pulse, Grimace, Activity, Respiration'],
-        ['q' => 'Signs of postpartum hemorrhage?', 'a' => 'Blood loss >500mL vaginal / >1000mL cesarean, hypotension, tachycardia'],
+    private const STUDY_POINTS = [
+        'Normal adult resting heart rate ranges from 60-100 beats per minute.',
+        'The first-line treatment for anaphylaxis is intramuscular epinephrine.',
+        'Normal fasting blood glucose ranges from 70-100 mg/dL.',
+        'The Apgar score has five components: Appearance, Pulse, Grimace, Activity, and Respiration.',
+        'Postpartum hemorrhage is defined as blood loss >500mL vaginal or >1000mL cesarean, with hypotension and tachycardia.',
     ];
 
     public function definition(): array
     {
-        $pair = fake()->randomElement(self::PAIRS);
-
         return [
             'deck_id' => FlashcardDeck::factory(),
-            'question' => $pair['q'],
-            'answer' => $pair['a'],
+            'content' => fake()->randomElement(self::STUDY_POINTS),
             'order' => fake()->numberBetween(0, 10),
         ];
     }

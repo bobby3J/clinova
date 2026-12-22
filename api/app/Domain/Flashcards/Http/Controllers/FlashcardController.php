@@ -63,7 +63,7 @@ class FlashcardController extends Controller
     {
         abort_unless($request->user()->can('update', $flashcard->deck), 403);
 
-        $description = 'Deleted flashcard "'.Str::limit($flashcard->question, 50).'"';
+        $description = 'Deleted flashcard "'.Str::limit($flashcard->content, 50).'"';
         $flashcard->delete();
 
         event(new AdminActionPerformed(

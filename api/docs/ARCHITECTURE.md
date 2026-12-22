@@ -81,8 +81,8 @@ api/
 │   │   │   └── routes.php
 │   │   │
 │   │   ├── Flashcards/
-│   │   │   ├── Models/                    #   FlashcardDeck, Flashcard, UserFlashcardProgress
-│   │   │   ├── Actions/                   #   CreateDeckAction, ReviewFlashcardAction (SRS scheduling)
+│   │   │   ├── Models/                    #   FlashcardDeck, Flashcard
+│   │   │   ├── Actions/                   #   CreateDeckAction, GenerateFlashcardsForMaterialAction
 │   │   │   ├── Http/{Controllers,Requests,Resources}/
 │   │   │   ├── Policies/
 │   │   │   └── routes.php

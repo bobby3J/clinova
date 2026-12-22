@@ -7,10 +7,10 @@ use App\Domain\StudyLibrary\Models\StudyMaterial;
 use Illuminate\Support\Collection;
 
 /**
- * Fallback for GeminiFlashcardGenerator, same honesty principle as
- * AiPractice's TemplateQuestionGenerator: a simple fill-in-the-blank
- * card built from the material's own text, no external call, and no
- * pretending to be AI-written.
+ * Fallback for GeminiFlashcardGenerator/GroqFlashcardGenerator, same
+ * honesty principle as AiPractice's TemplateQuestionGenerator: a card is
+ * just one qualifying sentence from the material's own text, no external
+ * call, and no pretending to be AI-written.
  *
  * Works for any material with usable text — Note/Tip's own body, or a
  * Slides PDF's text layer (extracted locally at upload time by
@@ -31,32 +31,11 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
             return [];
         }
 
-        $sentences = $this->splitIntoUnits($text);
-
-        return $sentences
+        return $this->splitIntoUnits($text)
             ->take($maxCards)
-            ->map(fn ($sentence) => $this->buildCard($material, $sentence))
-            ->filter()
+            ->map(fn ($sentence) => ['content' => $sentence])
             ->values()
             ->all();
-    }
-
-    private function buildCard(StudyMaterial $material, string $sentence): ?array
-    {
-        $words = preg_split('/\s+/', trim($sentence), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $candidateIndex = $this->longestWordIndex($words);
-
-        if ($candidateIndex === null) {
-            return null;
-        }
-
-        $blanked = $words;
-        $blanked[$candidateIndex] = '_____';
-
-        return [
-            'question' => 'Fill in the blank (from "'.$material->title.'"): "'.implode(' ', $blanked).'"',
-            'answer' => $sentence,
-        ];
     }
 
     /**
@@ -104,20 +83,5 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
         return count($nameWords) >= 1
             && count($nameWords) <= 4
             && collect($nameWords)->every(fn ($word) => (bool) preg_match('/^[A-Z][a-z.\'-]*$/', $word));
-    }
-
-    private function longestWordIndex(array $words): ?int
-    {
-        $bestIndex = null;
-        $bestLength = 0;
-        foreach ($words as $i => $word) {
-            $clean = trim($word, ".,;:!?\"'()");
-            if (strlen($clean) > $bestLength && strlen($clean) >= 4) {
-                $bestLength = strlen($clean);
-                $bestIndex = $i;
-            }
-        }
-
-        return $bestIndex;
     }
 }

@@ -1,22 +1,19 @@
 /**
- * Matches FlashcardResource / UserFlashcardProgressResource exactly
- * (api/app/Domain/Flashcards/Http/Resources/).
+ * Matches FlashcardResource exactly (api/app/Domain/Flashcards/Http/Resources/FlashcardResource.php).
+ * A card is a single standalone study-point statement — no question/answer
+ * flip, no spaced-repetition scheduling.
  */
 export interface Flashcard {
   id: number;
   deck_id: number;
-  question: string;
-  answer: string;
+  content: string;
   order: number;
 }
 
-export type ProgressStatus = "new" | "learning" | "mastered";
-
-export interface FlashcardProgress {
-  flashcard_id: number;
-  status: ProgressStatus;
-  ease_factor: number;
-  interval_days: number;
-  last_reviewed_at: string | null;
-  next_review_at: string | null;
+export interface FlashcardDeck {
+  id: number;
+  topic_id: number;
+  title: string;
+  description: string | null;
+  card_count?: number;
 }

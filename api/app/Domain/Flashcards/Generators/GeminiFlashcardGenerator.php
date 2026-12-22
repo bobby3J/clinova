@@ -27,9 +27,7 @@ use Throwable;
  */
 class GeminiFlashcardGenerator implements FlashcardGenerator
 {
-    public function __construct(private TemplateFlashcardGenerator $fallback)
-    {
-    }
+    public function __construct(private TemplateFlashcardGenerator $fallback) {}
 
     public function generate(StudyMaterial $material, int $maxCards): array
     {
@@ -79,10 +77,9 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
                         'items' => [
                             'type' => 'OBJECT',
                             'properties' => [
-                                'question' => ['type' => 'STRING'],
-                                'answer' => ['type' => 'STRING'],
+                                'content' => ['type' => 'STRING'],
                             ],
-                            'required' => ['question', 'answer'],
+                            'required' => ['content'],
                         ],
                     ],
                 ],
@@ -112,10 +109,7 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
 
         return $valid
             ->take($maxCards)
-            ->map(fn (array $c) => [
-                'question' => $c['question'],
-                'answer' => $c['answer'],
-            ])
+            ->map(fn (array $c) => ['content' => $c['content']])
             ->all();
     }
 
@@ -155,26 +149,25 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
     private function buildPrompt(StudyMaterial $material, int $maxCards, string $content): string
     {
         return <<<PROMPT
-            You are writing flashcards for nursing and midwifery students, based strictly on
-            the study material below, titled "{$material->title}".
+            You are writing study-point flashcards for nursing and midwifery students, based
+            strictly on the study material below, titled "{$material->title}".
 
             Study material:
             {$content}
 
-            Generate up to {$maxCards} flashcards, thoroughly covering the material — ask about
-            multiple distinct facts, definitions, or steps rather than one card per material.
+            Generate up to {$maxCards} flashcards, thoroughly covering the material — each one a
+            distinct, important fact, definition, or step rather than one card per material.
             Each flashcard must:
-            - Have a clear, specific question on the front ("question").
-            - Have a concise, correct answer on the back ("answer"), answerable directly from
-              the material above — do not invent facts not present in it.
+            - Be a single, concise, standalone study-point statement ("content") that stands on
+              its own without a question — a fact a student could read in isolation and
+              immediately learn something useful and correct.
+            - Be answerable/verifiable directly from the material above — do not invent facts
+              not present in it.
             - Be distinct from every other flashcard — never repeat the same fact or near-duplicate wording.
             - Only be drawn from real subject-matter content. A slide deck's text can include a
               cover or contact slide (lecturer name, qualifications, email, phone number, course
               code, page numbers, dates) — ignore all of that entirely and never write a card
               about it, even if it's the only content on a slide.
-            - Test genuine understanding (application, reasoning, comparison, clinical relevance) —
-              never a bare sentence-completion blank that just echoes the material's own wording
-              back with one word missing.
 
             If the material does not contain enough distinct, grounded facts to support
             {$maxCards} non-repetitive flashcards, return fewer rather than inventing information
@@ -184,6 +177,6 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
 
     private function isValidCard(mixed $c): bool
     {
-        return is_array($c) && ! empty($c['question']) && ! empty($c['answer']);
+        return is_array($c) && ! empty($c['content']);
     }
 }

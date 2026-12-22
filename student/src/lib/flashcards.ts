@@ -1,24 +1,22 @@
-import { apiGet, apiPost } from "./api";
-import type { ApiListResponse, ApiResponse } from "../types/common";
-import type { Flashcard, FlashcardProgress } from "../types/flashcards";
+import { apiGet } from "./api";
+import type { ApiListResponse } from "../types/common";
+import type { Flashcard, FlashcardDeck } from "../types/flashcards";
 
 /**
- * GET /flashcards/due — cards due for review right now (never reviewed,
- * or past their next_review_at), published decks only. No deck_id filter
- * applied here — this app reviews across every due card globally, not
- * deck-by-deck (no deck-browsing UI exists in this app yet).
+ * Read-only, same shape as admin/src/lib/flashcards.ts's read side — this
+ * app never creates/edits/publishes/deletes decks or cards, only browses
+ * what's already published. FlashcardDeckController::index() and
+ * FlashcardController::index() already scope to published-only for any
+ * caller who isn't admin/lecturer, so there's nothing to replicate
+ * client-side.
  */
-export function getDueCards() {
-  return apiGet<ApiListResponse<Flashcard>>("/flashcards/due");
+
+export function getDecks(topicId: number) {
+  return apiGet<ApiListResponse<FlashcardDeck>>(
+    `/flashcards/decks?topic_id=${topicId}`,
+  );
 }
 
-/**
- * POST /flashcards/{id}/review — quality is 0-5 (SM-2 style): 0-2 counts
- * as a failed recall (interval resets), 3-5 as success (interval grows).
- */
-export function reviewCard(flashcardId: number, quality: number) {
-  return apiPost<ApiResponse<FlashcardProgress>>(
-    `/flashcards/${flashcardId}/review`,
-    { quality },
-  );
+export function getCards(deckId: number) {
+  return apiGet<ApiListResponse<Flashcard>>(`/flashcards/decks/${deckId}/cards`);
 }

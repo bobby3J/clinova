@@ -29,8 +29,7 @@ class StoreFlashcardRequest extends FormRequest
     {
         return [
             'deck_id' => ['required', 'integer', 'exists:flashcard_decks,id'],
-            'question' => ['required', 'string'],
-            'answer' => ['required', 'string'],
+            'content' => ['required', 'string'],
             'order' => ['nullable', 'integer', 'min:0'],
         ];
     }

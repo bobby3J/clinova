@@ -25,11 +25,9 @@ use App\Support\Actions\Action;
  */
 class GenerateFlashcardsForMaterialAction extends Action
 {
-    private const MAX_CARDS_PER_MATERIAL = 10;
+    private const MAX_CARDS_PER_MATERIAL = 20;
 
-    public function __construct(private FlashcardGenerator $generator)
-    {
-    }
+    public function __construct(private FlashcardGenerator $generator) {}
 
     public function handle(StudyMaterial $material): ?FlashcardDeck
     {
@@ -58,8 +56,7 @@ class GenerateFlashcardsForMaterialAction extends Action
         foreach ($cards as $i => $card) {
             Flashcard::create([
                 'deck_id' => $deck->id,
-                'question' => $card['question'],
-                'answer' => $card['answer'],
+                'content' => $card['content'],
                 'order' => $nextOrder + $i,
             ]);
         }

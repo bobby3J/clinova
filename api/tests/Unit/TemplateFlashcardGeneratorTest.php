@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class TemplateFlashcardGeneratorTest extends TestCase
 {
-    public function test_it_never_blanks_a_line_containing_an_email_address(): void
+    public function test_it_never_turns_a_line_containing_an_email_address_into_a_card(): void
     {
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
         $material->extracted_text = "Caleb Kesse (PhD)\nEmail: calebuse@yahoo.com\nCarbohydrates are the most abundant biomolecules on earth.";
@@ -17,12 +17,12 @@ class TemplateFlashcardGeneratorTest extends TestCase
 
         $this->assertNotEmpty($cards);
         foreach ($cards as $card) {
-            $this->assertStringNotContainsString('calebuse@yahoo.com', $card['question']);
-            $this->assertStringNotContainsString('Email', $card['question']);
+            $this->assertStringNotContainsString('calebuse@yahoo.com', $card['content']);
+            $this->assertStringNotContainsString('Email', $card['content']);
         }
     }
 
-    public function test_it_never_blanks_a_title_slides_author_credit_line(): void
+    public function test_it_never_turns_a_title_slides_author_credit_line_into_a_card(): void
     {
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
         $material->extracted_text = "Caleb Kesse Firempong (PhD)\nCarbohydrates are the most abundant biomolecules on earth.";
@@ -30,21 +30,19 @@ class TemplateFlashcardGeneratorTest extends TestCase
         $cards = (new TemplateFlashcardGenerator)->generate($material, 10);
 
         foreach ($cards as $card) {
-            $this->assertStringNotContainsString('Firempong', $card['question']);
-            $this->assertStringNotContainsString('Caleb', $card['question']);
+            $this->assertStringNotContainsString('Firempong', $card['content']);
+            $this->assertStringNotContainsString('Caleb', $card['content']);
         }
     }
 
-    /** See TemplateQuestionGeneratorTest's own version of this for why. */
-    public function test_it_never_produces_a_card_that_is_only_a_blank(): void
+    public function test_it_produces_a_card_for_a_qualifying_sentence(): void
     {
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
-        $material->extracted_text = "Glcα1-4Glc-α1-4Glcα1\nCarbohydrates are the most abundant biomolecules on earth.";
+        $material->extracted_text = 'Carbohydrates are the most abundant biomolecules on earth.';
 
         $cards = (new TemplateFlashcardGenerator)->generate($material, 10);
 
-        foreach ($cards as $card) {
-            $this->assertNotSame('Fill in the blank (from "Deck"): "_____"', $card['question']);
-        }
+        $this->assertNotEmpty($cards);
+        $this->assertSame('Carbohydrates are the most abundant biomolecules on earth.', $cards[0]['content']);
     }
 }

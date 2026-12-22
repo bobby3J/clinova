@@ -22,8 +22,7 @@ class UpdateFlashcardRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'question' => ['sometimes', 'string'],
-            'answer' => ['sometimes', 'string'],
+            'content' => ['sometimes', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
     }

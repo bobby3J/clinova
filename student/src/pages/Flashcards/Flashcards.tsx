@@ -3,56 +3,75 @@ import { Link } from "react-router";
 import AppShell from "../../components/AppShell";
 import BottomNav from "../../components/BottomNav";
 import MobileTopBar from "../../components/MobileTopBar";
-import { CardsIcon, CheckIcon, ChevronLeftIcon } from "../../components/icons";
-import { getDueCards, reviewCard } from "../../lib/flashcards";
+import { CardsIcon, ChevronLeftIcon, FolderIcon, SparkleIcon } from "../../components/icons";
+import { getSubjects, getTopics } from "../../lib/studyLibrary";
+import { getCards, getDecks } from "../../lib/flashcards";
+import { useAuth } from "../../context/AuthContext";
+import type { Subject, Topic } from "../../types/studyLibrary";
 import type { Flashcard } from "../../types/flashcards";
 
 /**
- * Simplified Anki-style 4-button scale over the backend's raw 0-5
- * `quality` scorer — 0-2 all mean "failed recall, reset the interval" and
- * 3-5 only differ in how much the interval grows, so four buttons mapped
- * to one representative value each covers the real decision space a
- * student actually faces ("did I know this, and how well") without
- * asking them to pick a number 0-5 that means nothing to them.
+ * No flip, no reveal, no quality rating — just a plain, scrollable list of
+ * standalone study-point statements for the chosen topic. Each published
+ * deck's cards are fetched and flattened into one list; a topic typically
+ * has exactly one auto-generated deck, so this reads as a single digest of
+ * key facts rather than deck-by-deck sections.
  */
-const QUALITY_OPTIONS = [
-  { label: "Forgot", quality: 1, className: "bg-error-50 text-error-600" },
-  { label: "Hard", quality: 3, className: "bg-warning-50 text-warning-600" },
-  { label: "Good", quality: 4, className: "bg-brand-50 text-brand-600" },
-  { label: "Easy", quality: 5, className: "bg-success-50 text-success-600" },
-];
-
 export default function Flashcards() {
-  const [queue, setQueue] = useState<Flashcard[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [showAnswer, setShowAnswer] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [reviewedCount, setReviewedCount] = useState(0);
+  const { user } = useAuth();
+
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(true);
+
+  const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
+  const [cards, setCards] = useState<Flashcard[]>([]);
+  const [loadingCards, setLoadingCards] = useState(false);
+  const [cardsError, setCardsError] = useState<string | null>(null);
 
   useEffect(() => {
-    getDueCards()
-      .then((res) => setQueue(res.data))
-      .catch(() => setError("Couldn't load your flashcards. Check your connection and try again."))
-      .finally(() => setLoading(false));
-  }, []);
+    getSubjects(user?.track ?? undefined)
+      .then((res) => setSubjects(res.data))
+      .catch(() => {
+        // The subject list just stays empty — the topic picker shows an
+        // empty state rather than a hard error for this.
+      })
+      .finally(() => setLoadingTopics(false));
+  }, [user?.track]);
 
-  const currentCard = queue[0] ?? null;
+  function openSubject(subject: Subject) {
+    setSelectedSubject(subject);
+    setLoadingTopics(true);
+    getTopics(subject.id)
+      .then((res) => setTopics(res.data))
+      .catch(() => {
+        // Topics list stays empty.
+      })
+      .finally(() => setLoadingTopics(false));
+  }
 
-  async function handleRate(quality: number) {
-    if (!currentCard || submitting) return;
-    setSubmitting(true);
+  async function openTopic(topic: Topic) {
+    setSelectedTopic(topic);
+    setCardsError(null);
+    setLoadingCards(true);
     try {
-      await reviewCard(currentCard.id, quality);
-      setQueue((prev) => prev.slice(1));
-      setReviewedCount((n) => n + 1);
-      setShowAnswer(false);
+      const decksRes = await getDecks(topic.id);
+      const cardLists = await Promise.all(
+        decksRes.data.map((deck) => getCards(deck.id).then((res) => res.data)),
+      );
+      setCards(cardLists.flat());
     } catch {
-      // The card just stays in the queue — the student can retry rating
-      // it rather than losing their place in the review session.
+      setCardsError("Couldn't load flashcards for this topic. Check your connection and try again.");
     } finally {
-      setSubmitting(false);
+      setLoadingCards(false);
     }
+  }
+
+  function backToTopics() {
+    setSelectedTopic(null);
+    setCards([]);
+    setCardsError(null);
   }
 
   return (
@@ -60,73 +79,128 @@ export default function Flashcards() {
       <MobileTopBar />
       <div className="px-5 pt-6 pb-28 lg:mx-auto lg:max-w-xl lg:px-0 lg:pt-0 lg:pb-0">
         <div className="mb-6 flex items-center gap-3">
-          <Link to="/" className="text-gray-500">
-            <ChevronLeftIcon className="h-5 w-5" />
-          </Link>
-          <h1 className="text-lg font-semibold text-gray-800 lg:text-2xl">Flashcards</h1>
-        </div>
-
-        {loading ? (
-          <div className="h-64 animate-pulse rounded-2xl bg-gray-100" />
-        ) : error ? (
-          <p className="text-sm text-error-600">{error}</p>
-        ) : !currentCard ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-gray-100 bg-white py-16 text-center shadow-theme-sm">
-            <CheckIcon className="h-8 w-8 text-success-500" />
-            <p className="text-sm font-semibold text-gray-800">
-              {reviewedCount > 0 ? "All caught up!" : "Nothing due right now"}
-            </p>
-            <p className="max-w-xs text-xs text-gray-400">
-              {reviewedCount > 0
-                ? `You reviewed ${reviewedCount} card${reviewedCount === 1 ? "" : "s"}. Check back later for more.`
-                : "New or due cards will show up here as published decks add them."}
-            </p>
-            <Link to="/" className="mt-2 text-sm font-medium text-brand-600">
-              Back to Home
-            </Link>
-          </div>
-        ) : (
-          <>
-            <p className="mb-3 text-xs font-medium text-gray-400">
-              {queue.length} card{queue.length === 1 ? "" : "s"} left
-            </p>
-
+          {selectedTopic ? (
+            <button type="button" onClick={backToTopics} className="text-gray-500">
+              <ChevronLeftIcon className="h-5 w-5" />
+            </button>
+          ) : selectedSubject ? (
             <button
               type="button"
-              onClick={() => setShowAnswer((v) => !v)}
-              className="flex min-h-56 w-full flex-col items-center justify-center gap-4 rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-theme-sm"
+              onClick={() => setSelectedSubject(null)}
+              className="text-gray-500"
             >
-              <CardsIcon className="h-6 w-6 text-gray-300" />
-              <p className="text-base font-semibold text-gray-800">{currentCard.question}</p>
-              {showAnswer ? (
-                <p className="border-t border-gray-100 pt-4 text-sm text-gray-600">
-                  {currentCard.answer}
-                </p>
-              ) : (
-                <p className="text-xs font-medium text-brand-500">Tap to reveal answer</p>
-              )}
+              <ChevronLeftIcon className="h-5 w-5" />
             </button>
+          ) : (
+            <Link to="/" className="text-gray-500">
+              <ChevronLeftIcon className="h-5 w-5" />
+            </Link>
+          )}
+          <h1 className="text-lg font-semibold text-gray-800 lg:text-2xl">
+            {selectedTopic ? selectedTopic.name : "Flashcards"}
+          </h1>
+        </div>
 
-            {showAnswer && (
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {QUALITY_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.quality}
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleRate(opt.quality)}
-                    className={`h-11 rounded-xl text-sm font-semibold transition-opacity disabled:opacity-50 ${opt.className}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+        {!selectedTopic ? (
+          <>
+            <p className="mb-4 text-xs text-gray-400">
+              Pick a topic to review its key study points.
+            </p>
+
+            {!selectedSubject ? (
+              <TopicPickerList
+                loading={loadingTopics}
+                items={subjects}
+                onSelect={openSubject}
+                emptyText="No subjects available yet."
+              />
+            ) : (
+              <TopicPickerList
+                loading={loadingTopics}
+                items={topics}
+                onSelect={openTopic}
+                emptyText="No topics in this subject yet."
+              />
             )}
           </>
+        ) : loadingCards ? (
+          <div className="flex flex-col gap-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-gray-100" />
+            ))}
+          </div>
+        ) : cardsError ? (
+          <p className="text-sm text-error-600">{cardsError}</p>
+        ) : cards.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-200 py-16 text-center">
+            <CardsIcon className="h-6 w-6 text-gray-300" />
+            <p className="text-xs text-gray-400">No flashcards for this topic yet.</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {cards.map((card) => (
+              <li
+                key={card.id}
+                className="rounded-2xl border border-gray-100 bg-white p-4 shadow-theme-sm"
+              >
+                <p className="text-sm text-gray-700">{card.content}</p>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
       <BottomNav />
     </AppShell>
+  );
+}
+
+function TopicPickerList<T extends { id: number; name: string }>({
+  loading,
+  items,
+  onSelect,
+  emptyText,
+}: {
+  loading: boolean;
+  items: T[];
+  onSelect: (item: T) => void;
+  emptyText: string;
+}) {
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-2">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="h-14 animate-pulse rounded-2xl bg-gray-100" />
+        ))}
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-200 py-16 text-center">
+        <FolderIcon className="h-6 w-6 text-gray-300" />
+        <p className="text-xs text-gray-400">{emptyText}</p>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            onClick={() => onSelect(item)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-theme-sm"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-500">
+              <SparkleIcon className="h-4 w-4" />
+            </span>
+            <span className="text-sm font-semibold text-gray-800">{item.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

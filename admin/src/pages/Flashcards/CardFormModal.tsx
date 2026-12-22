@@ -19,8 +19,7 @@ type Props = {
 export default function CardFormModal({ card, deckId, onClose, onSaved }: Props) {
   const isEdit = card !== null;
 
-  const [question, setQuestion] = useState(card?.question ?? "");
-  const [answer, setAnswer] = useState(card?.answer ?? "");
+  const [content, setContent] = useState(card?.content ?? "");
   const [order, setOrder] = useState(
     card?.order !== undefined ? String(card.order) : "",
   );
@@ -38,8 +37,8 @@ export default function CardFormModal({ card, deckId, onClose, onSaved }: Props)
     try {
       const orderValue = order.trim() ? Number(order) : undefined;
       const res = isEdit
-        ? await updateCard(card.id, { question, answer, order: orderValue })
-        : await createCard({ deck_id: deckId, question, answer, order: orderValue });
+        ? await updateCard(card.id, { content, order: orderValue })
+        : await createCard({ deck_id: deckId, content, order: orderValue });
       onSaved(res.data);
     } catch (err) {
       if (err instanceof ApiError && err.status === 422 && err.errors) {
@@ -72,35 +71,18 @@ export default function CardFormModal({ card, deckId, onClose, onSaved }: Props)
 
         <div className="flex flex-col gap-4">
           <div>
-            <Label htmlFor="card_question">Question</Label>
+            <Label htmlFor="card_content">Study point</Label>
             <textarea
-              id="card_question"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              rows={2}
-              placeholder="e.g. What's the normal adult resting heart rate?"
+              id="card_content"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              rows={3}
+              placeholder="e.g. Normal adult resting heart rate ranges from 60-100 beats per minute."
               className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:text-white/90"
             />
-            {fieldErrors.question?.[0] && (
+            {fieldErrors.content?.[0] && (
               <p className="mt-1 text-xs text-error-500">
-                {fieldErrors.question[0]}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <Label htmlFor="card_answer">Answer</Label>
-            <textarea
-              id="card_answer"
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              rows={2}
-              placeholder="e.g. 60-100 beats per minute"
-              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:text-white/90"
-            />
-            {fieldErrors.answer?.[0] && (
-              <p className="mt-1 text-xs text-error-500">
-                {fieldErrors.answer[0]}
+                {fieldErrors.content[0]}
               </p>
             )}
           </div>

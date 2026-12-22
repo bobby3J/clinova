@@ -158,10 +158,7 @@ export default function DeckCardsModal({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-                      {card.question}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                      {card.answer}
+                      {card.content}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
