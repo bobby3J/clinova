@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\StudyLibrary\Http\Controllers\ReprocessSlideTextController;
 use App\Domain\StudyLibrary\Http\Controllers\SlideConversionCallbackController;
 use App\Domain\StudyLibrary\Http\Controllers\StudyMaterialController;
 use App\Domain\StudyLibrary\Http\Controllers\SubjectController;
@@ -41,5 +42,8 @@ Route::middleware('auth:sanctum')->prefix('study-library')->group(function () {
         Route::patch('/materials/{studyMaterial}', [StudyMaterialController::class, 'update']);
         Route::post('/materials/{studyMaterial}/publish', [StudyMaterialController::class, 'publish']);
         Route::delete('/materials/{studyMaterial}', [StudyMaterialController::class, 'destroy']);
+
+        // TEMPORARY — remove once the current reprocessing pass is done.
+        Route::post('/internal/reprocess-slide-text', ReprocessSlideTextController::class);
     });
 });
