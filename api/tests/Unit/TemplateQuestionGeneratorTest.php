@@ -14,14 +14,15 @@ class TemplateQuestionGeneratorTest extends TestCase
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
         $material->extracted_text = "Caleb Kesse (PhD)\nEmail: calebuse@yahoo.com\nCarbohydrates are the most abundant biomolecules on earth.";
 
-        $questions = (new TemplateQuestionGenerator)->generate(
+        $result = (new TemplateQuestionGenerator)->generate(
             new Topic(['name' => 'Topic']),
             collect([$material]),
             50,
         );
 
-        $this->assertNotEmpty($questions);
-        foreach ($questions as $question) {
+        $this->assertFalse($result['from_ai']);
+        $this->assertNotEmpty($result['questions']);
+        foreach ($result['questions'] as $question) {
             $this->assertStringNotContainsString('calebuse@yahoo.com', $question['question']);
             $this->assertStringNotContainsString('Email', $question['question']);
         }
@@ -40,13 +41,13 @@ class TemplateQuestionGeneratorTest extends TestCase
         $material = new StudyMaterial(['title' => 'Deck', 'type' => 'slides']);
         $material->extracted_text = "Glcα1-4Glc-α1-4Glcα1\nCarbohydrates are the most abundant biomolecules on earth.";
 
-        $questions = (new TemplateQuestionGenerator)->generate(
+        $result = (new TemplateQuestionGenerator)->generate(
             new Topic(['name' => 'Topic']),
             collect([$material]),
             50,
         );
 
-        foreach ($questions as $question) {
+        foreach ($result['questions'] as $question) {
             $this->assertNotSame('Fill in the blank (from "Deck"): "_____"', $question['question']);
         }
     }

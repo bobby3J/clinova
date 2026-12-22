@@ -32,6 +32,15 @@ use Illuminate\Validation\ValidationException;
  * daily quota within a single day and silently fell back to the much
  * lower-quality TemplateQuestionGenerator for everyone, all day, every
  * day — see GeminiQuestionGenerator's own fallback behaviour.
+ *
+ * A cached result that came from the fallback (from_ai: false — Gemini's
+ * quota was likely still exhausted when it was generated) gets a much
+ * shorter TTL than a genuine AI one: locking in low-quality fallback
+ * content for a full day, possibly re-caching it every time it expires if
+ * the quota stays exhausted that long, would make the exact problem this
+ * cache exists to fix worse, not better. A short retry window means a
+ * topic recovers to real AI content soon after Gemini's quota actually
+ * clears, instead of waiting out the full day.
  */
 class GeneratePracticeSetAction extends Action
 {
@@ -40,6 +49,8 @@ class GeneratePracticeSetAction extends Action
     private const MAX_MATERIALS = 30;
 
     private const CACHE_TTL_HOURS = 24;
+
+    private const FALLBACK_CACHE_TTL_HOURS = 1;
 
     public function __construct(private QuestionGenerator $generator) {}
 
@@ -82,17 +93,18 @@ class GeneratePracticeSetAction extends Action
 
         $cache = TopicQuestionCache::where('topic_id', $topic->id)->first();
 
-        if ($cache && $cache->generated_at->gt(now()->subHours(self::CACHE_TTL_HOURS))) {
+        if ($cache && $cache->generated_at->gt(now()->subHours(
+            $cache->from_ai ? self::CACHE_TTL_HOURS : self::FALLBACK_CACHE_TTL_HOURS
+        ))) {
             return $cache->questions;
         }
 
-        $questions = collect($this->generator->generate($topic, $materials, self::MAX_QUESTIONS))
-            ->take(self::MAX_QUESTIONS)
-            ->all();
+        $result = $this->generator->generate($topic, $materials, self::MAX_QUESTIONS);
+        $questions = collect($result['questions'])->take(self::MAX_QUESTIONS)->all();
 
         TopicQuestionCache::updateOrCreate(
             ['topic_id' => $topic->id],
-            ['questions' => $questions, 'generated_at' => now()],
+            ['questions' => $questions, 'from_ai' => $result['from_ai'], 'generated_at' => now()],
         );
 
         return $questions;

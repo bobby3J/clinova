@@ -42,7 +42,7 @@ class TemplateQuestionGenerator implements QuestionGenerator
             $questions = $questions->merge($this->buildQuestionsForMaterial($material, $remaining));
         }
 
-        return $questions->take($maxQuestions)->values()->all();
+        return ['from_ai' => false, 'questions' => $questions->take($maxQuestions)->values()->all()];
     }
 
     /** @return Collection<int, array> */

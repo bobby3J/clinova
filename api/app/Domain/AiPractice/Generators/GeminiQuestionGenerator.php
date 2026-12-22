@@ -38,7 +38,7 @@ class GeminiQuestionGenerator implements QuestionGenerator
     public function generate(Topic $topic, Collection $materials, int $maxQuestions): array
     {
         try {
-            return $this->generateWithGemini($topic, $materials, $maxQuestions);
+            return ['from_ai' => true, 'questions' => $this->generateWithGemini($topic, $materials, $maxQuestions)];
         } catch (Throwable $e) {
             Log::warning('Gemini question generation failed, falling back to template generator.', [
                 'topic_id' => $topic->id,

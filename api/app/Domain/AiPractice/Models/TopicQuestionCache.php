@@ -11,15 +11,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One row per topic — a cached pool of whatever QuestionGenerator last
  * produced for it, reused by GeneratePracticeSetAction across every
  * student's request until the TTL it defines expires. See that Action for
- * why this cache exists at all (Gemini's free-tier daily quota).
+ * why this cache exists at all (Gemini's free-tier daily quota), and why
+ * from_ai gets its own, much shorter TTL.
  */
-#[Fillable(['topic_id', 'questions', 'generated_at'])]
+#[Fillable(['topic_id', 'questions', 'from_ai', 'generated_at'])]
 class TopicQuestionCache extends Model
 {
     protected function casts(): array
     {
         return [
             'questions' => 'array',
+            'from_ai' => 'boolean',
             'generated_at' => 'datetime',
         ];
     }

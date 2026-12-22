@@ -23,7 +23,12 @@ interface QuestionGenerator
      *         material doesn't contain enough distinct, grounded facts to
      *         support that many non-repetitive questions — but must never
      *         invent content or duplicate a question to pad the count up.
-     * @return array<int, array{question: string, options: array<int, string>, correct_option: int, explanation: ?string}>
+     * @return array{from_ai: bool, questions: array<int, array{question: string, options: array<int, string>, correct_option: int, explanation: ?string}>}
+     *         from_ai is false for a deterministic/template result — lets a
+     *         caller that caches this (GeneratePracticeSetAction) give a
+     *         fallback result a much shorter TTL than a genuine AI one, so
+     *         it doesn't stay stuck serving low-quality content for as long
+     *         once the underlying failure (e.g. a quota) clears up.
      */
     public function generate(Topic $topic, Collection $materials, int $maxQuestions): array;
 }

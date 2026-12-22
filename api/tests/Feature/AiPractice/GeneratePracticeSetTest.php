@@ -178,22 +178,67 @@ class GeneratePracticeSetTest extends TestCase
         $this->assertSame(2, $fake->calls);
     }
 
-    private function countingFakeGenerator(): QuestionGenerator
+    /**
+     * A fallback result (from_ai: false — Gemini's quota was likely still
+     * exhausted) must not get the same 24-hour TTL as a genuine AI one —
+     * otherwise a topic that happened to refresh while the quota was
+     * exhausted would stay stuck serving template-generated content for a
+     * full day even after the quota cleared.
+     */
+    public function test_a_fallback_result_is_retried_much_sooner_than_a_real_ai_one(): void
     {
-        return new class implements QuestionGenerator
+        $topic = Topic::factory()->create();
+        StudyMaterial::factory()->published()->create([
+            'topic_id' => $topic->id,
+            'type' => 'note',
+            'body' => 'The normal adult resting heart rate ranges from sixty to one hundred beats per minute.',
+        ]);
+
+        $fake = $this->countingFakeGenerator(fromAi: false);
+        $this->app->instance(QuestionGenerator::class, $fake);
+
+        $student = $this->student();
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+
+        // Within the short fallback TTL — still reused, not re-generated.
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+        $this->assertSame(1, $fake->calls);
+
+        // Past the short fallback TTL, but well within the 24-hour AI one —
+        // a fallback result must still be treated as stale here.
+        TopicQuestionCache::where('topic_id', $topic->id)->update(['generated_at' => now()->subHours(2)]);
+
+        $this->actingAs($student)
+            ->postJson('/api/ai-practice/sets', ['topic_id' => $topic->id])
+            ->assertCreated();
+        $this->assertSame(2, $fake->calls);
+    }
+
+    private function countingFakeGenerator(bool $fromAi = true): QuestionGenerator
+    {
+        return new class($fromAi) implements QuestionGenerator
         {
             public int $calls = 0;
+
+            public function __construct(private bool $fromAi) {}
 
             public function generate(Topic $topic, Collection $materials, int $maxQuestions): array
             {
                 $this->calls++;
 
-                return [[
-                    'question' => 'Cached question '.$this->calls,
-                    'options' => ['a', 'b', 'c', 'd'],
-                    'correct_option' => 0,
-                    'explanation' => 'because',
-                ]];
+                return [
+                    'from_ai' => $this->fromAi,
+                    'questions' => [[
+                        'question' => 'Cached question '.$this->calls,
+                        'options' => ['a', 'b', 'c', 'd'],
+                        'correct_option' => 0,
+                        'explanation' => 'because',
+                    ]],
+                ];
             }
         };
     }
