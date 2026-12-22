@@ -8,6 +8,7 @@ import { getSubjects, getTopicsForSubjects } from "../../lib/studyLibrary";
 import { deleteDeck, getDecks, publishDeck } from "../../lib/flashcards";
 import {
   CheckCircleIcon,
+  ChevronLeftIcon,
   CopyIcon,
   FolderIcon,
   PencilIcon,
@@ -53,6 +54,7 @@ export default function Flashcards() {
 
   const [activeTrack, setActiveTrack] = useState<Track | "all">("all");
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const [topicSearch, setTopicSearch] = useState("");
 
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [decksLoading, setDecksLoading] = useState(false);
@@ -139,13 +141,38 @@ export default function Flashcards() {
     };
   }, [selectedTopicId, decksReloadToken]);
 
-  const visibleSubjects = useMemo(
+  const subjectsByTrack = useMemo(
     () =>
       activeTrack === "all"
         ? subjects
         : subjects.filter((s) => s.track === activeTrack),
     [subjects, activeTrack],
   );
+
+  // Topic search filters within each subject's own list rather than
+  // flattening the tree — a subject whose name matches but has no matching
+  // topic inside it still shouldn't show up, hence the subject-level filter
+  // just below this.
+  const visibleTopicsBySubject = useMemo(() => {
+    const query = topicSearch.trim().toLowerCase();
+    if (!query) return topicsBySubject;
+
+    const filtered: Record<number, Topic[]> = {};
+    for (const [subjectId, topics] of Object.entries(topicsBySubject)) {
+      const matches = topics.filter((t) =>
+        t.name.toLowerCase().includes(query),
+      );
+      if (matches.length > 0) filtered[Number(subjectId)] = matches;
+    }
+    return filtered;
+  }, [topicsBySubject, topicSearch]);
+
+  const visibleSubjects = useMemo(() => {
+    if (!topicSearch.trim()) return subjectsByTrack;
+    return subjectsByTrack.filter(
+      (subject) => (visibleTopicsBySubject[subject.id]?.length ?? 0) > 0,
+    );
+  }, [subjectsByTrack, visibleTopicsBySubject, topicSearch]);
 
   const selectedTopicName = useMemo(() => {
     if (selectedTopicId === null) return null;
@@ -280,11 +307,27 @@ export default function Flashcards() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Subjects & topics — read-only here; manage them on Study Library */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:col-span-1">
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-gray-400">
-            Topics
-          </h2>
+        {/* Subjects & topics — read-only here; manage them on Study Library.
+            Hidden on mobile once a topic is picked, so the decks panel
+            below isn't just more content to scroll past; lg+ always shows
+            both side by side. */}
+        <div
+          className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:col-span-1 lg:block ${
+            selectedTopicId !== null ? "hidden" : ""
+          }`}
+        >
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
+              Topics
+            </h2>
+            <input
+              type="text"
+              value={topicSearch}
+              onChange={(e) => setTopicSearch(e.target.value)}
+              placeholder="Search topics…"
+              className="h-9 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:text-white/90 sm:w-48"
+            />
+          </div>
 
           {treeLoading ? (
             <div className="flex flex-col gap-5">
@@ -312,7 +355,9 @@ export default function Flashcards() {
             </div>
           ) : visibleSubjects.length === 0 ? (
             <p className="text-sm text-gray-400">
-              No subjects in this track yet.
+              {topicSearch.trim()
+                ? "No topics match your search."
+                : "No subjects in this track yet."}
             </p>
           ) : (
             <div className="flex flex-col gap-5">
@@ -328,26 +373,29 @@ export default function Flashcards() {
                     </Badge>
                   </div>
                   <ul className="ml-6 flex flex-col gap-1 border-l border-gray-100 pl-4 dark:border-gray-800">
-                    {(topicsBySubject[subject.id] ?? []).map((topic) => (
-                      <li key={topic.id}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedTopicId((prev) =>
-                              prev === topic.id ? null : topic.id,
-                            )
-                          }
-                          className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
-                            selectedTopicId === topic.id
-                              ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400"
-                              : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
-                          }`}
-                        >
-                          {topic.name}
-                        </button>
-                      </li>
-                    ))}
-                    {(topicsBySubject[subject.id] ?? []).length === 0 && (
+                    {(visibleTopicsBySubject[subject.id] ?? []).map(
+                      (topic) => (
+                        <li key={topic.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedTopicId((prev) =>
+                                prev === topic.id ? null : topic.id,
+                              )
+                            }
+                            className={`w-full truncate rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
+                              selectedTopicId === topic.id
+                                ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400"
+                                : "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
+                            }`}
+                          >
+                            {topic.name}
+                          </button>
+                        </li>
+                      ),
+                    )}
+                    {(visibleTopicsBySubject[subject.id] ?? []).length ===
+                      0 && (
                       <li className="px-2 py-1 text-xs text-gray-400">
                         No topics yet
                       </li>
@@ -359,8 +407,24 @@ export default function Flashcards() {
           )}
         </div>
 
-        {/* Decks panel */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:col-span-2">
+        {/* Decks panel — hidden on mobile until a topic is picked (tapping
+            one in the tree is self-explanatory, no placeholder card
+            needed); lg+ always shows both side by side. */}
+        <div
+          className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:col-span-2 lg:block ${
+            selectedTopicId === null ? "hidden" : ""
+          }`}
+        >
+          {selectedTopicId !== null && (
+            <button
+              type="button"
+              onClick={() => setSelectedTopicId(null)}
+              className="mb-4 flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 lg:hidden"
+            >
+              <ChevronLeftIcon className="h-4 w-4" />
+              Topics
+            </button>
+          )}
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-gray-400">
             {selectedTopicName ? `Decks in "${selectedTopicName}"` : "Decks"}
           </h2>
