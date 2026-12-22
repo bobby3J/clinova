@@ -71,7 +71,9 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
                 ],
                 'generationConfig' => [
                     'responseMimeType' => 'application/json',
-                    'maxOutputTokens' => 8192,
+                    // See GeminiQuestionGenerator's own comment on this —
+                    // same truncation risk for a large card count.
+                    'maxOutputTokens' => 32768,
                     'responseSchema' => [
                         'type' => 'ARRAY',
                         'items' => [
@@ -96,7 +98,7 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
             throw new RuntimeException('Gemini API returned no content.');
         }
 
-        $cards = json_decode($text, true);
+        $cards = $this->decodeCards($text);
 
         if (! is_array($cards)) {
             throw new RuntimeException('Gemini API returned unparsable flashcard data.');
@@ -115,6 +117,27 @@ class GeminiFlashcardGenerator implements FlashcardGenerator
                 'answer' => $c['answer'],
             ])
             ->all();
+    }
+
+    /** See GeminiQuestionGenerator::decodeQuestions — same recovery for a truncated array. */
+    private function decodeCards(string $text): ?array
+    {
+        $cards = json_decode($text, true);
+
+        if (is_array($cards)) {
+            return $cards;
+        }
+
+        $lastComplete = strrpos($text, '}');
+
+        if ($lastComplete === false) {
+            return null;
+        }
+
+        $repaired = rtrim(substr($text, 0, $lastComplete + 1)).']';
+        $cards = json_decode($repaired, true);
+
+        return is_array($cards) ? $cards : null;
     }
 
     private function resolveContent(StudyMaterial $material): ?string

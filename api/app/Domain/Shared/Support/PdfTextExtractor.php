@@ -17,6 +17,14 @@ use Throwable;
  * Deliberately only ever returns a string, never throws — a corrupt file,
  * a scanned/image-only PDF with no text layer, or any parser error should
  * just mean "no extracted text," the same as an empty body on a Note.
+ *
+ * Collapses horizontal whitespace only — line breaks are kept. A slide
+ * deck's bullets rarely end in sentence punctuation, so the line break
+ * between them is the only boundary that exists; collapsing it (the old
+ * behaviour) merged an entire deck into one run-on blob that the question/
+ * flashcard generators' sentence-splitting could barely find anything
+ * usable in. Keeping lines intact lets each bullet be treated as its own
+ * unit downstream.
  */
 class PdfTextExtractor
 {
@@ -30,8 +38,11 @@ class PdfTextExtractor
             return '';
         }
 
-        $text = trim(preg_replace('/\s+/', ' ', $text) ?? '');
+        $text = preg_replace('/[ \t]+/', ' ', $text) ?? '';
+        $lines = collect(preg_split('/\r\n|\r|\n/', $text))
+            ->map(fn ($line) => trim($line))
+            ->filter(fn ($line) => $line !== '');
 
-        return mb_substr($text, 0, self::MAX_CHARS);
+        return mb_substr($lines->implode("\n"), 0, self::MAX_CHARS);
     }
 }

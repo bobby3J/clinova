@@ -69,7 +69,11 @@ class GeminiQuestionGenerator implements QuestionGenerator
                 ],
                 'generationConfig' => [
                     'responseMimeType' => 'application/json',
-                    'maxOutputTokens' => 8192,
+                    // 50 questions with 4 options + an explanation each can
+                    // run well past 8192 tokens of JSON; too low a cap here
+                    // silently truncates the array mid-object, which used
+                    // to throw the whole response away (see decodeQuestions).
+                    'maxOutputTokens' => 32768,
                     'responseSchema' => [
                         'type' => 'ARRAY',
                         'items' => [
@@ -96,7 +100,7 @@ class GeminiQuestionGenerator implements QuestionGenerator
             throw new RuntimeException('Gemini API returned no content.');
         }
 
-        $questions = json_decode($text, true);
+        $questions = $this->decodeQuestions($text);
 
         if (! is_array($questions)) {
             throw new RuntimeException('Gemini API returned unparsable question data.');
@@ -117,6 +121,32 @@ class GeminiQuestionGenerator implements QuestionGenerator
                 'explanation' => $q['explanation'],
             ])
             ->all();
+    }
+
+    /**
+     * Gemini's own `maxOutputTokens` cap can still cut the array off
+     * mid-object for a large question count even after raising it — rather
+     * than discard a response that's 90% complete, recover every complete
+     * `{...}` object before the cut and decode just those.
+     */
+    private function decodeQuestions(string $text): ?array
+    {
+        $questions = json_decode($text, true);
+
+        if (is_array($questions)) {
+            return $questions;
+        }
+
+        $lastComplete = strrpos($text, '}');
+
+        if ($lastComplete === false) {
+            return null;
+        }
+
+        $repaired = rtrim(substr($text, 0, $lastComplete + 1)).']';
+        $questions = json_decode($repaired, true);
+
+        return is_array($questions) ? $questions : null;
     }
 
     private function buildPrompt(Topic $topic, Collection $materials, int $maxQuestions): string

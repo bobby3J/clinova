@@ -4,6 +4,7 @@ namespace App\Domain\Flashcards\Generators;
 
 use App\Domain\Flashcards\Contracts\FlashcardGenerator;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
+use Illuminate\Support\Collection;
 
 /**
  * Fallback for GeminiFlashcardGenerator, same honesty principle as
@@ -30,9 +31,7 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
             return [];
         }
 
-        $sentences = collect(preg_split('/(?<=[.!?])\s+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
-            ->filter(fn ($s) => str_word_count($s) >= 6)
-            ->values();
+        $sentences = $this->splitIntoUnits($text);
 
         return $sentences
             ->take($maxCards)
@@ -58,6 +57,22 @@ class TemplateFlashcardGenerator implements FlashcardGenerator
             'question' => 'Fill in the blank (from "'.$material->title.'"): "'.implode(' ', $blanked).'"',
             'answer' => $sentence,
         ];
+    }
+
+    /**
+     * Splits on line breaks first, then sentence punctuation within each
+     * line — see TemplateQuestionGenerator::splitIntoUnits for why slide
+     * bullets need this instead of a single punctuation-delimited split.
+     *
+     * @return Collection<int, string>
+     */
+    private function splitIntoUnits(string $text): Collection
+    {
+        return collect(preg_split('/\r\n|\r|\n/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->flatMap(fn ($line) => preg_split('/(?<=[.!?])\s+/', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->map(fn ($unit) => trim($unit))
+            ->filter(fn ($unit) => str_word_count($unit) >= 4)
+            ->values();
     }
 
     private function longestWordIndex(array $words): ?int

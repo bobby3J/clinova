@@ -54,9 +54,7 @@ class TemplateQuestionGenerator implements QuestionGenerator
             return collect([$this->buildTypeQuestion($material)]);
         }
 
-        $sentences = collect(preg_split('/(?<=[.!?])\s+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
-            ->filter(fn ($s) => str_word_count($s) >= 6)
-            ->values();
+        $sentences = $this->splitIntoUnits($text);
 
         if ($sentences->isEmpty()) {
             return collect([$this->buildTypeQuestion($material)]);
@@ -121,6 +119,26 @@ class TemplateQuestionGenerator implements QuestionGenerator
             'correct_option' => $options->search($correctLabel),
             'explanation' => 'Template-generated, not AI — "'.$material->title.'" is a '.$correctLabel.' resource.',
         ];
+    }
+
+    /**
+     * Splits on line breaks first, then on sentence punctuation within each
+     * line — a slide bullet ("Four stages of labour") has no terminal
+     * punctuation at all, so treating the whole text as one punctuation-
+     * delimited stream (the old approach) either merged a deck's bullets
+     * into one run-on line or lost them if PdfTextExtractor had already
+     * collapsed the line breaks. A 4-word floor (down from 6) keeps most
+     * real bullets usable while still skipping bare headers/page numbers.
+     *
+     * @return Collection<int, string>
+     */
+    private function splitIntoUnits(string $text): Collection
+    {
+        return collect(preg_split('/\r\n|\r|\n/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->flatMap(fn ($line) => preg_split('/(?<=[.!?])\s+/', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->map(fn ($unit) => trim($unit))
+            ->filter(fn ($unit) => str_word_count($unit) >= 4)
+            ->values();
     }
 
     private function longestWordIndex(array $words): ?int
