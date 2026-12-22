@@ -2,7 +2,6 @@
 
 use App\Domain\Flashcards\Http\Controllers\FlashcardController;
 use App\Domain\Flashcards\Http\Controllers\FlashcardDeckController;
-use App\Domain\Flashcards\Http\Controllers\RegenerateAutoFlashcardsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->prefix('flashcards')->group(function () {
@@ -20,8 +19,5 @@ Route::middleware('auth:sanctum')->prefix('flashcards')->group(function () {
         Route::post('/cards', [FlashcardController::class, 'store']);
         Route::patch('/cards/{flashcard}', [FlashcardController::class, 'update']);
         Route::delete('/cards/{flashcard}', [FlashcardController::class, 'destroy']);
-
-        // TEMPORARY — remove once the current regeneration pass is done.
-        Route::middleware('role:admin')->post('/internal/regenerate-auto-decks', RegenerateAutoFlashcardsController::class);
     });
 });
