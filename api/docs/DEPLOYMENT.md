@@ -172,31 +172,65 @@ same-origin to the browser — `None` is simply the more permissive setting (it 
 same-origin request to set/send the cookie fine), so there's no correctness reason to narrow it,
 and leaving it means the API still works if anything ever calls it directly, unproxied.
 
-## 6. GitHub Actions — slide deck conversion (pptx/docx → PDF)
+## 6. Google Drive — slide deck conversion (pptx/docx → PDF)
 
-Office-format Slides uploads are converted to PDF by `.github/workflows/convert-slide.yml`, running
-on GitHub's own runner — chosen specifically so LibreOffice's memory footprint never touches
-Render's free container. See `config/services.php`'s `github_actions` block and
-`ConvertSlideToPdfJob`/`SlideConversionCallbackController` for the code side. Two things to set up,
-both one-time:
+Office-format Slides uploads are converted to PDF via the Google Drive API, chosen specifically so
+LibreOffice's memory footprint never touches Render's free container. (This conversion step has
+moved twice: it ran as a GitHub Actions workflow originally, until GitHub started requiring a
+verified payment method before Actions can run at all; then briefly through CloudConvert's API,
+whose free plan's 10 credits/day — about 5 Office→PDF conversions — proved too tight in practice.
+Drive's free tier gives 5,000 requests/day/project with no card or Cloud Billing account needed at
+all.) See `config/services.php`'s `google_drive` block and `ConvertSlideToPdfJob`, which uploads
+the file with a Google-native target mimetype (which makes Drive convert it on upload), exports
+that straight to PDF, and deletes the temporary Drive copy — no callback endpoint to secure.
 
-1. **A GitHub personal access token**, scoped to just this repo — Settings → Developer settings →
-   Personal access tokens → Fine-grained tokens → scope to `bobby3J/clinova` only, permission
-   "Actions: Read and write". Goes into Render as `GITHUB_ACTIONS_TOKEN` (`sync: false` in
-   `render.yaml`).
-2. **Two repo secrets** on `bobby3J/clinova` itself — Settings → Secrets and variables → Actions →
-   New repository secret:
-   - `CONVERSION_CALLBACK_URL` = `https://<your-render-service>.onrender.com/api/study-library/internal/slide-conversion-callback`
-   - `CONVERSION_CALLBACK_SECRET` = any long random string you generate (e.g. `openssl rand -hex 32`)
+**One-time setup**, producing three values for Render (`GOOGLE_DRIVE_CLIENT_ID`,
+`GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, all `sync: false` in `render.yaml`):
 
-   That same `CONVERSION_CALLBACK_SECRET` value also goes into Render as its own env var of the
-   same name — it has to match on both sides exactly, since it's how the callback route tells a
-   real workflow run apart from anyone else on the internet (this repo, and therefore its Action
-   run logs, are public).
+1. Create a free project at [console.cloud.google.com](https://console.cloud.google.com) — no card
+   needed, Drive API doesn't require Cloud Billing to be enabled.
+2. Enable the **Google Drive API** for that project (APIs & Services → Library).
+3. Configure the **OAuth consent screen** (APIs & Services → OAuth consent screen, sometimes
+   labeled "Google Auth Platform"): External user type, fill in the required app name/support
+   email/developer contact email (Branding), add the `https://www.googleapis.com/auth/drive.file`
+   scope (Data access), and — important — **Publish the app** (Audience tab → Publish App) to move
+   it from Testing to Production. Confirm the "this will make your app available to any Google
+   user" dialog. No Google verification review is needed for this non-sensitive scope, but skipping
+   this step is a real trap: an app left in **Testing** status gets refresh tokens that silently
+   **expire after 7 days**, which would break conversions a week after setup looking like nothing's
+   wrong until it does. Publishing (staying unverified is fine) avoids that entirely — refresh
+   tokens from a Production app don't expire from normal use.
+4. Create an **OAuth client ID** (APIs & Services → Credentials → Create Credentials → OAuth
+   client ID), type **Desktop app**. Download the client ID and client secret.
+5. Run a one-time authorization flow to get a refresh token. Google retired the old
+   copy-paste "out-of-band" flow for published apps, so this uses the loopback-redirect flow
+   instead — nothing actually needs to be listening on the port, the code just needs to be copied
+   out of the browser's address bar. Open this in a browser (replace `<CLIENT_ID>`):
+   `https://accounts.google.com/o/oauth2/v2/auth?client_id=<CLIENT_ID>&redirect_uri=http://localhost:8080&response_type=code&scope=https://www.googleapis.com/auth/drive.file&access_type=offline&prompt=consent`
+   Sign in with whichever Google account you want to use (any Gmail — it doesn't need to be tied to
+   anything else). Since the app is unverified, Google shows a "Google hasn't verified this app"
+   warning first — click **Advanced** → **Go to (your app name) (unsafe)**, then approve the
+   `drive.file` permission. The browser then redirects to `http://localhost:8080/?code=...` and
+   fails to load (nothing's listening there) — that's expected. Copy the `code` value straight out
+   of the address bar (everything between `code=` and the next `&`), then exchange it for a refresh
+   token:
+   ```
+   curl -X POST https://oauth2.googleapis.com/token \
+     -d client_id=<CLIENT_ID> \
+     -d client_secret=<CLIENT_SECRET> \
+     -d code=<CODE_FROM_ADDRESS_BAR> \
+     -d grant_type=authorization_code \
+     -d redirect_uri=http://localhost:8080
+   ```
+   The JSON response's `refresh_token` is the long-lived value — it doesn't expire from normal use
+   (only from 6 months of total inactivity, or manual revocation) and never needs repeating this
+   flow again. `access_token` in that same response is short-lived and can be discarded;
+   `ConvertSlideToPdfJob` requests a fresh one from the refresh token on every run.
 
-Nothing else to configure — `GITHUB_ACTIONS_REPO`/`GITHUB_ACTIONS_WORKFLOW`/`GITHUB_ACTIONS_REF`
-all default correctly for this repo (see `.env.example`), and the workflow installs LibreOffice
-fresh on every run, so there's no image/container to maintain on the GitHub side.
+One real limit worth knowing: Drive's export endpoint caps the *output* PDF at 10MB. Fine for
+ordinary lecture slide decks; an unusually image-heavy one could exceed it, in which case the
+material fails with a message telling the admin to split the deck or upload a PDF directly, rather
+than a confusing raw error.
 
 ## Not yet verified
 

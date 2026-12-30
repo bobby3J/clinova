@@ -122,7 +122,7 @@ export default function MaterialDetailModal({
               >
                 {/* Still the original pptx/docx while processing is set —
                     file_path only becomes the converted PDF once
-                    SlideConversionCallbackController runs. */}
+                    ConvertSlideToPdfJob finishes. */}
                 {material.processing_status ? "View uploaded file" : "View PDF"}
               </a>
             ) : (

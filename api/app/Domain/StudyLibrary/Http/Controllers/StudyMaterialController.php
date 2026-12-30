@@ -103,10 +103,9 @@ class StudyMaterialController extends Controller
      * A plain PDF upload still gets its text extracted locally and
      * immediately, exactly as before — only a non-PDF office file (pptx,
      * docx, ...) is routed through the background conversion, via
-     * processing_status, which ConvertSlideToPdfJob/
-     * SlideConversionCallbackController clear once the real PDF (and its
-     * extracted text) is in place. Explicitly nulls both processing_* keys
-     * for a fresh PDF upload too, so re-uploading a working PDF over a
+     * processing_status, which ConvertSlideToPdfJob clears once the real PDF
+     * (and its extracted text) is in place. Explicitly nulls both processing_*
+     * keys for a fresh PDF upload too, so re-uploading a working PDF over a
      * previously failed/pending conversion doesn't leave stale state behind.
      *
      * @return array<string, mixed>

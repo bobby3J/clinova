@@ -52,26 +52,24 @@ return [
     ],
 
     /*
-    | Office-format (pptx/docx/etc.) Slides uploads are converted to PDF by
-    | a GitHub Actions workflow on this repo, not on the API's own server —
-    | LibreOffice's memory footprint would be too heavy for Render's free
-    | container. See ConvertSlideToPdfJob (triggers the workflow) and
-    | SlideConversionCallbackController (receives its result).
+    | Office-format (pptx/docx/etc.) Slides uploads are converted to PDF via
+    | the Google Drive API, not on the API's own server — LibreOffice's
+    | memory footprint would be too heavy for Render's free container. See
+    | ConvertSlideToPdfJob, which uploads the file with a Google-native
+    | target mimeType (converting it on upload), exports that to PDF, then
+    | deletes the temporary Drive copy. Free "Standard Tier": 5,000
+    | requests/day/project, no Cloud Billing account or card required.
     |
-    | github_token needs the "repo" scope (classic PAT) or
-    | "Actions: write" (fine-grained PAT) on this one repository — nothing
-    | broader. callback_secret must match the CONVERSION_CALLBACK_SECRET
-    | repo secret configured in GitHub Actions settings; it's how the
-    | callback route tells a real workflow run apart from anyone else on
-    | the internet, since this repo (and therefore its Action run logs)
-    | is public.
+    | Authenticates as a real Google account (any Gmail works) via a
+    | long-lived OAuth refresh token obtained once outside this app — see
+    | docs/DEPLOYMENT.md for the one-time setup. Not a service account:
+    | those get zero Drive storage quota of their own and can't own files
+    | directly.
     */
-    'github_actions' => [
-        'token' => env('GITHUB_ACTIONS_TOKEN'),
-        'repo' => env('GITHUB_ACTIONS_REPO', 'bobby3J/clinova'),
-        'workflow' => env('GITHUB_ACTIONS_WORKFLOW', 'convert-slide.yml'),
-        'ref' => env('GITHUB_ACTIONS_REF', 'main'),
-        'callback_secret' => env('CONVERSION_CALLBACK_SECRET'),
+    'google_drive' => [
+        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
+        'refresh_token' => env('GOOGLE_DRIVE_REFRESH_TOKEN'),
     ],
 
 ];
