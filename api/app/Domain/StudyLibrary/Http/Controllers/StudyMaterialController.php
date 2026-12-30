@@ -13,6 +13,7 @@ use App\Domain\StudyLibrary\Jobs\ConvertSlideToPdfJob;
 use App\Domain\StudyLibrary\Models\StudyMaterial;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class StudyMaterialController extends Controller
 {
@@ -114,7 +115,21 @@ class StudyMaterialController extends Controller
     {
         $file = $request->file('slide_file');
         $disk = config('filesystems.materials_disk');
-        $filePath = $file->store('materials', $disk);
+
+        // store()'s automatic filename trusts PHP's content-sniffed MIME
+        // type (via guessExtension()), not the uploaded filename — and some
+        // entirely valid Office files get sniffed as generic
+        // "application/zip" rather than their real Word/PowerPoint type
+        // (confirmed in practice), which silently renamed a valid .docx to
+        // a stored .zip and broke ConvertSlideToPdfJob's extension-based
+        // routing downstream. storeAs() with an explicit name built from the
+        // *client* extension avoids that, matching the extensions: (not
+        // mimes:) validation rule on this same field.
+        $filePath = $file->storeAs(
+            'materials',
+            Str::random(40).'.'.strtolower($file->getClientOriginalExtension()),
+            $disk
+        );
 
         if (strtolower($file->getClientOriginalExtension()) === 'pdf') {
             return [
