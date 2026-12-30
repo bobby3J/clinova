@@ -247,6 +247,32 @@ export default function StudyLibrary() {
     };
   }, [selectedTopicId, materialsReloadToken]);
 
+  // A material mid-conversion looks stuck without this — the admin would
+  // otherwise have to hit Refresh themselves to see the "Converting…" badge
+  // clear once ConvertSlideToPdfJob finishes. Re-fetches on a short timer
+  // only while something here is actually still converting, and stops
+  // itself the moment nothing is.
+  useEffect(() => {
+    if (selectedTopicId === null) return;
+
+    const stillProcessing = materials.some(
+      (material) =>
+        material.processing_status === "pending" ||
+        material.processing_status === "converting",
+    );
+    if (!stillProcessing) return;
+
+    const timer = setTimeout(() => {
+      getTopicMaterials(selectedTopicId)
+        .then((res) => setMaterials(res.data))
+        .catch(() => {
+          // Silent — the next manual refresh or regular load surfaces any real error.
+        });
+    }, 4000);
+
+    return () => clearTimeout(timer);
+  }, [materials, selectedTopicId]);
+
   // Track-filtered, but not yet year/semester-scoped — feeds the Year
   // grid's per-year counts, which need to see every year at once.
   const subjectsByTrack = useMemo(
