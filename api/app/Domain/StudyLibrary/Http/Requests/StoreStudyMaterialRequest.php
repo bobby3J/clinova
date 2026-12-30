@@ -44,15 +44,23 @@ class StoreStudyMaterialRequest extends FormRequest
             'body' => ['required_if:type,'.MaterialType::Note->value.','.MaterialType::Tip->value, 'nullable', 'string'],
             'url' => ['required_if:type,'.MaterialType::Video->value.','.MaterialType::Audio->value, 'nullable', 'url', 'max:2048'],
             // Slides is the one uploaded-file type — matches Sound's own
-            // upload rule (mimes/size). Anything other than pdf itself goes
-            // through ConvertSlideToPdfJob before it's viewable — see
+            // upload rule (extensions/size). Anything other than pdf itself
+            // goes through ConvertSlideToPdfJob before it's viewable — see
             // StudyMaterialController::store()'s dispatch of that job and
             // ProcessingStatus's docblock.
+            //
+            // extensions (trusts the uploaded filename), not mimes (trusts
+            // PHP's fileinfo content-sniffing) — confirmed in practice that
+            // some entirely valid .docx files get sniffed as plain
+            // "application/zip" rather than the OOXML Word type, depending
+            // on internal zip layout, and mimes: rejects those outright.
+            // ConvertSlideToPdfJob itself already routes by extension, not
+            // MIME type, so this matches.
             'slide_file' => [
                 'required_if:type,'.MaterialType::Slides->value,
                 'nullable',
                 'file',
-                'mimes:pdf,doc,docx,ppt,pptx',
+                'extensions:pdf,doc,docx,ppt,pptx',
                 'max:20480', // KB — matches public/.user.ini's upload_max_filesize
             ],
             'duration_minutes' => ['nullable', 'integer', 'min:1', 'max:600'],
