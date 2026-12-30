@@ -72,32 +72,19 @@ class ConvertSlideToPdfJob implements ShouldQueue
     {
         $material = StudyMaterial::find($this->studyMaterialId);
 
-        // TEMP DIAGNOSTIC — remove once the stuck-at-pending issue is found.
-        error_log('[ConvertSlideToPdfJob] start material_id='.$this->studyMaterialId
-            .' found='.($material ? 'yes' : 'no')
-            .' processing_status='.($material?->processing_status?->value ?? 'null'));
-
         // Deleted (or already re-uploaded as a plain PDF) before this ran —
         // nothing left to convert.
         if (! $material || ! $material->isProcessing()) {
-            error_log('[ConvertSlideToPdfJob] early return: not processing');
-
             return;
         }
 
         $config = config('services.google_drive');
-
-        error_log('[ConvertSlideToPdfJob] config present: client_id='.(! empty($config['client_id']) ? 'yes' : 'no')
-            .' client_secret='.(! empty($config['client_secret']) ? 'yes' : 'no')
-            .' refresh_token='.(! empty($config['refresh_token']) ? 'yes' : 'no'));
 
         if (! $config['client_id'] || ! $config['client_secret'] || ! $config['refresh_token']) {
             throw new RuntimeException('Google Drive OAuth credentials are not configured.');
         }
 
         $extension = strtolower(pathinfo($material->file_path, PATHINFO_EXTENSION));
-
-        error_log('[ConvertSlideToPdfJob] file_path='.$material->file_path.' extension='.$extension);
 
         if (! isset(self::TARGET_MIME_TYPES[$extension])) {
             $this->markFailed($material, "Unsupported file type for conversion: .{$extension}");
@@ -108,22 +95,12 @@ class ConvertSlideToPdfJob implements ShouldQueue
         $material->update(['processing_status' => ProcessingStatus::Converting]);
 
         $accessToken = $this->getAccessToken($config);
-
-        error_log('[ConvertSlideToPdfJob] got access token, length='.strlen($accessToken));
-
-        $sourceResponse = Http::timeout(60)->get($material->resolvedFileUrl());
-
-        error_log('[ConvertSlideToPdfJob] source download url='.$material->resolvedFileUrl()
-            .' status='.$sourceResponse->status().' bytes='.strlen($sourceResponse->body()));
-
-        $fileBytes = $sourceResponse->body();
+        $fileBytes = Http::timeout(60)->get($material->resolvedFileUrl())->body();
 
         $driveFileId = null;
 
         try {
             $uploaded = $this->uploadAndConvert($accessToken, $material, $extension, $fileBytes);
-
-            error_log('[ConvertSlideToPdfJob] drive upload status='.$uploaded->status().' body='.substr($uploaded->body(), 0, 300));
 
             if ($uploaded->failed()) {
                 $this->markFailed($material, "Google Drive upload failed: HTTP {$uploaded->status()} {$uploaded->body()}");
@@ -137,8 +114,6 @@ class ConvertSlideToPdfJob implements ShouldQueue
                 ->get("https://www.googleapis.com/drive/v3/files/{$driveFileId}/export", [
                     'mimeType' => 'application/pdf',
                 ]);
-
-            error_log('[ConvertSlideToPdfJob] drive export status='.$exported->status().' bytes='.strlen($exported->body()));
 
             if ($exported->failed()) {
                 $this->markFailed($material, $this->describeExportFailure($exported));
