@@ -187,29 +187,31 @@ that straight to PDF, and deletes the temporary Drive copy — no callback endpo
 **One-time setup**, producing three values for Render (`GOOGLE_DRIVE_CLIENT_ID`,
 `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, all `sync: false` in `render.yaml`):
 
-1. Create a free project at [console.cloud.google.com](https://console.cloud.google.com) — no card
-   needed, Drive API doesn't require Cloud Billing to be enabled.
+1. Create the project and OAuth client together via Google's **Personal mode** onboarding at
+   [console.cloud.google.com/auth/overview/personal](https://console.cloud.google.com/auth/overview/personal)
+   — no card needed, Drive API doesn't require Cloud Billing to be enabled. Personal mode is a
+   distinct, simpler OAuth app type for apps only their own creator will authorize: no Branding
+   page, no Testing/Publish step, and no 7-day refresh-token expiry to worry about (that trap only
+   applies to the ordinary "External" app type — see below). When it asks for a client type, pick
+   **Desktop app**; leave the "Use this client for an AI-powered agent" checkbox unchecked (that's
+   for Workspace MCP server access, not relevant here). This step is one-time and not reversible —
+   an existing External-type project can't be converted to Personal mode later, so if one was
+   already started the wrong way, start a fresh project here instead of trying to fix it in place.
+   One real constraint: only the Google account that created the Personal-mode project can ever
+   authorize it (a different account gets `client_user_mismatch`), so use whichever Google account
+   should own this long-term.
 2. Enable the **Google Drive API** for that project (APIs & Services → Library).
-3. Configure the **OAuth consent screen** (APIs & Services → OAuth consent screen, sometimes
-   labeled "Google Auth Platform"): External user type, fill in the required app name/support
-   email/developer contact email (Branding), add the `https://www.googleapis.com/auth/drive.file`
-   scope (Data access), and — important — **Publish the app** (Audience tab → Publish App) to move
-   it from Testing to Production. Confirm the "this will make your app available to any Google
-   user" dialog. No Google verification review is needed for this non-sensitive scope, but skipping
-   this step is a real trap: an app left in **Testing** status gets refresh tokens that silently
-   **expire after 7 days**, which would break conversions a week after setup looking like nothing's
-   wrong until it does. Publishing (staying unverified is fine) avoids that entirely — refresh
-   tokens from a Production app don't expire from normal use.
-4. Create an **OAuth client ID** (APIs & Services → Credentials → Create Credentials → OAuth
-   client ID), type **Desktop app**. Download the client ID and client secret.
-5. Run a one-time authorization flow to get a refresh token. Google retired the old
-   copy-paste "out-of-band" flow for published apps, so this uses the loopback-redirect flow
+3. Download the client ID and client secret for the OAuth client created in step 1 (APIs & Services
+   → Credentials, if they weren't copied during onboarding).
+4. Run a one-time authorization flow to get a refresh token. Google retired the old
+   copy-paste "out-of-band" flow for most app types, so this uses the loopback-redirect flow
    instead — nothing actually needs to be listening on the port, the code just needs to be copied
    out of the browser's address bar. Open this in a browser (replace `<CLIENT_ID>`):
    `https://accounts.google.com/o/oauth2/v2/auth?client_id=<CLIENT_ID>&redirect_uri=http://localhost:8080&response_type=code&scope=https://www.googleapis.com/auth/drive.file&access_type=offline&prompt=consent`
-   Sign in with whichever Google account you want to use (any Gmail — it doesn't need to be tied to
-   anything else). Since the app is unverified, Google shows a "Google hasn't verified this app"
-   warning first — click **Advanced** → **Go to (your app name) (unsafe)**, then approve the
+   Sign in with the same Google account that created the project in step 1 (Personal mode only
+   accepts that one account — anything else fails with `client_user_mismatch`). Since the app is
+   unverified, Google shows a "Google hasn't verified this app" warning first — click **Advanced**
+   → **Go to (your app name) (unsafe)**, then approve the
    `drive.file` permission. The browser then redirects to `http://localhost:8080/?code=...` and
    fails to load (nothing's listening there) — that's expected. Copy the `code` value straight out
    of the address bar (everything between `code=` and the next `&`), then exchange it for a refresh
